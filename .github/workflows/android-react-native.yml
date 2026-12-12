@@ -3,7 +3,7 @@ name: Build React Native Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'fix/prevent-duplicate-checkout']
+    branches: [main, 'fix/prevent-duplicate-checkout', 'feat/rpp02n-bluetooth-printing']
     paths:
       - 'src/**'
       - 'assets/**'
