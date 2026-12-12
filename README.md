@@ -39,3 +39,15 @@ gradle assembleDebug
 
 ## Migration status
 React Native Android foundation is established. Core POS domain types, Rupiah formatting, and local transaction persistence are being added. The Go backend currently exposes only the health endpoint; product and transaction APIs are not yet implemented. The existing v3.2.0 APK remains the fallback while migration proceeds.
+
+
+## Rongta RPP02N Bluetooth printing
+
+The React Native Android app now includes a native Bluetooth Classic SPP bridge based on the verified RPP02N Custom Print workflow.
+
+1. Pair the RPP02N printer from Android Settings > Bluetooth.
+2. Install a build containing the native module (a Metro refresh alone is not enough).
+3. Open POS > Setting > Printer Bluetooth.
+4. Tap **Cari perangkat paired**, select the printer, then tap **Test print 58 mm**.
+
+The native bridge uses the standard SPP UUID and ESC/POS initialization/feed commands. It requests Android 12+ Bluetooth Connect permission at runtime. Physical-device printing still needs validation against the actual RPP02N unit and paper width; do not treat CI/build success as proof of printer compatibility.
