@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Alert,
@@ -193,7 +193,7 @@ function CashierScreen({
   );
 }
 
-function PaymentScreen({total, onBack, onComplete}: {total: number; onBack: () => void; onComplete: (amount: number) => Promise<void>}) {
+function PaymentScreen({total, onBack, onComplete, saving}: {total: number; onBack: () => void; onComplete: (amount: number) => Promise<void>; saving: boolean}) {
   const [amountText, setAmountText] = useState('');
   const amount = Number(amountText.replace(/[^0-9]/g, '')) || 0;
   const change = calculateChange(amount, total);
@@ -220,8 +220,8 @@ function PaymentScreen({total, onBack, onComplete}: {total: number; onBack: () =
           <Text style={styles.totalLabel}>Kembalian</Text>
           <Text style={styles.changeValue}>{formatRupiah(change)}</Text>
         </View>
-        <TouchableOpacity style={[styles.primaryButton, !valid && styles.disabledButton]} disabled={!valid} onPress={() => onComplete(amount)}>
-          <Text style={styles.primaryButtonText}>Selesaikan & simpan transaksi</Text>
+        <TouchableOpacity style={[styles.primaryButton, (!valid || saving) && styles.disabledButton]} disabled={!valid || saving} onPress={() => onComplete(amount)}>
+          <Text style={styles.primaryButtonText}>{saving ? 'Menyimpan transaksi...' : 'Selesaikan & simpan transaksi'}</Text>
         </TouchableOpacity>
         {!valid && amountText.length > 0 ? <Text style={styles.validationText}>Nominal pembayaran kurang dari total tagihan.</Text> : null}
       </View>
@@ -304,6 +304,8 @@ export default function App() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [savingPayment, setSavingPayment] = useState(false);
+  const paymentInProgress = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem(API_URL_KEY).then(value => {if(value)setApiBaseUrl(value);}).catch(() => {});
@@ -359,6 +361,10 @@ export default function App() {
   };
 
   const completePayment = async (amountReceived: number) => {
+    // Guard synchronously so rapid taps cannot start two local writes.
+    if (paymentInProgress.current) return;
+    paymentInProgress.current = true;
+    setSavingPayment(true);
     const transaction: Transaction = {
       id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       createdAt: new Date().toISOString(),
@@ -379,6 +385,9 @@ export default function App() {
       Alert.alert('Transaksi tersimpan', 'Pembayaran berhasil dan transaksi sudah disimpan di perangkat.');
     } catch {
       Alert.alert('Gagal menyimpan', 'Transaksi belum tersimpan. Jangan tutup aplikasi dan coba lagi.');
+    } finally {
+      paymentInProgress.current = false;
+      setSavingPayment(false);
     }
   };
 
@@ -399,7 +408,7 @@ export default function App() {
         </View>
         <View style={styles.screen}>
           {paymentOpen ? (
-            <PaymentScreen total={cartTotal} onBack={() => setPaymentOpen(false)} onComplete={completePayment} />
+            <PaymentScreen total={cartTotal} onBack={() => setPaymentOpen(false)} onComplete={completePayment} saving={savingPayment} />
           ) : activeTab === 'home' ? (
             <HomeScreen navigate={setActiveTab} transactions={transactions} />
           ) : activeTab === 'cashier' ? (
