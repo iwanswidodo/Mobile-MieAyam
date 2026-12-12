@@ -16,6 +16,7 @@ import {initialCatalog} from './data/catalog';
 import type {CartItem, Product, Transaction} from './types/pos';
 import {getTransactions, saveTransaction} from './storage/transactionStorage';
 import {calculateChange, formatRupiah} from './utils/money';
+import {getPairedPrinters, printReceipt, type PairedPrinter} from './printer/rongtaPrinter';
 
 type Tab = 'home' | 'cashier' | 'history' | 'settings';
 type ApiProduct = {id:number;name:string;category:string;variant?:string;price:number;imageUrl?:string;active:boolean};
@@ -262,7 +263,7 @@ function HistoryScreen({transactions}: {transactions: Transaction[]}) {
   );
 }
 
-function SettingsScreen({apiBaseUrl,onSave,connectionMessage}:{apiBaseUrl:string;onSave:(url:string)=>Promise<void>;connectionMessage:string}) {
+function SettingsScreen({apiBaseUrl,onSave,connectionMessage,printers,selectedPrinter,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage}:{apiBaseUrl:string;onSave:(url:string)=>Promise<void>;connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string}) {
  const [url,setUrl]=useState(apiBaseUrl);
  useEffect(()=>setUrl(apiBaseUrl),[apiBaseUrl]);
  return <ScrollView contentContainerStyle={styles.content}>
@@ -274,6 +275,14 @@ function SettingsScreen({apiBaseUrl,onSave,connectionMessage}:{apiBaseUrl:string
    <Text style={styles.offlineNote}>Masukkan IP/domain server yang dapat diakses HP. Jangan gunakan localhost pada HP fisik.</Text>
    <TouchableOpacity style={styles.primaryButton} onPress={()=>onSave(url)}><Text style={styles.primaryButtonText}>Simpan & hubungkan</Text></TouchableOpacity>
    <Text style={styles.offlineNote}>{connectionMessage}</Text>
+  </View>
+  <Text style={styles.greeting}>Printer Bluetooth</Text>
+  <Text style={styles.dateText}>Pilih printer Rongta yang sudah dipasangkan di pengaturan Bluetooth HP.</Text>
+  <View style={styles.paymentCard}>
+   <TouchableOpacity style={styles.primaryButton} onPress={()=>void onRefreshPrinters()}><Text style={styles.primaryButtonText}>Cari perangkat paired</Text></TouchableOpacity>
+   {printers.length===0 ? <Text style={styles.offlineNote}>Belum ada perangkat paired. Pair printer RPP02N melalui Settings Bluetooth Android terlebih dahulu.</Text> : printers.map(printer=><TouchableOpacity key={printer.address} style={styles.productRow} onPress={()=>onSelectPrinter(printer.address)}><View style={styles.productInfo}><Text style={styles.productName}>{printer.name}</Text><Text style={styles.productPrice}>{printer.address}</Text></View><Text style={styles.addButton}>{selectedPrinter===printer.address?'✓':'○'}</Text></TouchableOpacity>)}
+   <TouchableOpacity style={styles.primaryButton} disabled={!selectedPrinter} onPress={()=>void onTestPrint()}><Text style={styles.primaryButtonText}>Test print 58 mm</Text></TouchableOpacity>
+   <Text style={styles.offlineNote}>{printerMessage}</Text>
   </View>
  </ScrollView>;
 }
@@ -301,6 +310,9 @@ export default function App() {
   const [apiBaseUrl,setApiBaseUrl] = useState('');
   const [loadingCatalog,setLoadingCatalog] = useState(false);
   const [connectionMessage,setConnectionMessage] = useState('');
+  const [printers,setPrinters] = useState<PairedPrinter[]>([]);
+  const [selectedPrinter,setSelectedPrinter] = useState('');
+  const [printerMessage,setPrinterMessage] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -309,6 +321,7 @@ export default function App() {
 
   useEffect(() => {
     AsyncStorage.getItem(API_URL_KEY).then(value => {if(value)setApiBaseUrl(value);}).catch(() => {});
+    AsyncStorage.getItem('@pak-de-surya/printer-address/v1').then(value => {if(value)setSelectedPrinter(value);}).catch(() => {});
     getTransactions().then(setTransactions).catch(() => {
       Alert.alert('Penyimpanan', 'Riwayat transaksi lokal belum dapat dibaca.');
     });
@@ -332,6 +345,9 @@ export default function App() {
     finally {setLoadingCatalog(false);}
   },[apiBaseUrl]);
   useEffect(()=>{if(apiBaseUrl)void refreshCatalog();},[apiBaseUrl,refreshCatalog]);
+  const refreshPrinters=async()=>{try{const paired=await getPairedPrinters();setPrinters(paired);setPrinterMessage(paired.length?paired.length+' perangkat paired ditemukan.':'Belum ada perangkat paired.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Gagal membaca perangkat Bluetooth.');}};
+  const choosePrinter=async(address:string)=>{setSelectedPrinter(address);await AsyncStorage.setItem('@pak-de-surya/printer-address/v1',address);setPrinterMessage('Printer tersimpan.');};
+  const testPrinter=async()=>{try{await printReceipt(selectedPrinter,'\n\u001b\u0061\u0001PAK DE SURYA\nTEST PRINT RPP02N\nBLUETOOTH SPP OK\n\n');setPrinterMessage('Test print berhasil dikirim.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Test print gagal.');}};
   const saveApiUrl=async(url:string)=>{
     const normalized=url.trim().replace(/\/$/,'');
     await AsyncStorage.setItem(API_URL_KEY,normalized);
@@ -415,7 +431,7 @@ export default function App() {
             <CashierScreen catalog={catalog} apiBaseUrl={apiBaseUrl} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
           ) : activeTab === 'history' ? (
             <HistoryScreen transactions={transactions} />
-          ) : <SettingsScreen apiBaseUrl={apiBaseUrl} onSave={saveApiUrl} connectionMessage={connectionMessage} />}
+          ) : <SettingsScreen apiBaseUrl={apiBaseUrl} onSave={saveApiUrl} connectionMessage={connectionMessage} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
         </View>
         {!paymentOpen ? (
           <View style={styles.bottomNav}>
