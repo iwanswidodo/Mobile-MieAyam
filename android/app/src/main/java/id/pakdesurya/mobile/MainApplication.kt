@@ -13,7 +13,7 @@ import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 class MainApplication : Application(), ReactApplication {
     override val reactNativeHost: ReactNativeHost =
         object : DefaultReactNativeHost(this) {
-            override fun getPackages() = PackageList(this).packages
+            override fun getPackages() = PackageList(this).packages.apply { add(RongtaPrinterPackage()) }
             override fun getJSMainModuleName() = "index"
             override fun getUseDeveloperSupport() = BuildConfig.DEBUG
             override val isNewArchEnabled: Boolean = BuildConfig.IS_NEW_ARCHITECTURE_ENABLED
