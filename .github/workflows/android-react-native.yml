@@ -3,7 +3,7 @@ name: Build React Native Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'fix/prevent-duplicate-checkout']
     paths:
       - 'src/**'
       - 'assets/**'
@@ -43,6 +43,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install
+
+      - name: Unit tests
+        run: npm test -- --ci
 
       - name: TypeScript check
         run: npm run typecheck
