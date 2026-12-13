@@ -413,7 +413,8 @@ export default function App() {
         }
       } else {
         Alert.alert('Transaksi tersimpan', 'Pembayaran berhasil. Pilih printer di menu Setting untuk mencetak struk.');
-      }    } catch {
+      }
+    } catch {
       Alert.alert('Gagal menyimpan', 'Transaksi belum tersimpan. Jangan tutup aplikasi dan coba lagi.');
     } finally {
       paymentInProgress.current = false;
