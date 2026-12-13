@@ -18,10 +18,10 @@ import {getTransactions, saveTransaction} from './storage/transactionStorage';
 import {calculateChange, formatRupiah} from './utils/money';
 import {getPairedPrinters, printReceipt, type PairedPrinter} from './printer/rongtaPrinter';
 import {formatReceipt} from './printer/receiptFormatter';
+import {API_BASE_URL} from './config/api';
 
 type Tab = 'home' | 'cashier' | 'history' | 'settings';
 type ApiProduct = {id:number;name:string;category:string;variant?:string;price:number;imageUrl?:string;active:boolean};
-const API_URL_KEY='@pak-de-surya/api-url/v1';
 
 const colors = {
   background: '#F7F1E8',
@@ -113,7 +113,7 @@ function HomeScreen({navigate, transactions}: {navigate: (tab: Tab) => void; tra
 
 function CashierScreen({
   catalog,
-  apiBaseUrl,
+  addedMessage,
   onRefreshCatalog,
   loadingCatalog,
   cart,
@@ -124,7 +124,7 @@ function CashierScreen({
   onCheckout,
 }: {
   catalog: Product[];
-  apiBaseUrl: string;
+  addedMessage: string;
   onRefreshCatalog: () => void;
   loadingCatalog: boolean;
   cart: CartItem[];
@@ -150,18 +150,25 @@ function CashierScreen({
             <Text style={styles.emptyText}>{loadingCatalog?"Mengambil produk dari server...":"Belum ada produk. Periksa alamat server di Pengaturan."}</Text>
           </View>
         ) : (
-          catalog.filter(product => product.available).map(product => (
-            <TouchableOpacity key={product.id} style={styles.productRow} onPress={() => onAdd(product)}>
-              {product.imageUrl ? <Image source={{uri:product.imageUrl}} style={{width:50,height:50,borderRadius:9,marginRight:10}} /> : null}
-              <View style={styles.productInfo}>
-                <Text style={styles.productName}>{product.name}</Text>
-                <Text style={styles.productPrice}>{product.category ? product.category+" · " : ""}{formatRupiah(product.price)}</Text>
-              </View>
-              <Text style={styles.addButton}>＋</Text>
-            </TouchableOpacity>
-          ))
+          {Object.entries(catalog.filter(product => product.available).reduce<Record<string,Product[]>>((groups, product) => {
+            const category=(product.category || 'Lainnya').trim();
+            (groups[category] ||= []).push(product);
+            return groups;
+          },{})).sort(([a],[b])=>a.localeCompare(b,'id')).map(([category,products])=>(
+            <View key={category} style={{marginTop:12}}>
+              <Text style={{fontSize:14,fontWeight:'900',color:colors.brown,marginBottom:5}}>{category}</Text>
+              {products.map(product=>(
+                <TouchableOpacity key={product.id} style={styles.productRow} onPress={()=>onAdd(product)}>
+                  {product.imageUrl ? <Image source={{uri:product.imageUrl}} style={{width:50,height:50,borderRadius:9,marginRight:10}} /> : null}
+                  <View style={styles.productInfo}><Text style={styles.productName}>{product.name}</Text><Text style={styles.productPrice}>{formatRupiah(product.price)}</Text></View>
+                  <Text style={styles.addButton}>＋</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ))}
         )}
       </View>
+      {addedMessage ? <View style={{backgroundColor:'#E5EEE7',padding:11,borderRadius:11,marginTop:12}}><Text style={{fontSize:12,fontWeight:'700',color:colors.green}}>✓ {addedMessage}</Text></View> : null}
       <View style={styles.cartCard}>
         <View style={styles.cartHeading}>
           <Text style={styles.sectionTitle}>Keranjang</Text>
@@ -267,18 +274,15 @@ function HistoryScreen({transactions,onPrint,printingId}: {transactions: Transac
   );
 }
 
-function SettingsScreen({apiBaseUrl,onSave,connectionMessage,printers,selectedPrinter,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage}:{apiBaseUrl:string;onSave:(url:string)=>Promise<void>;connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string}) {
- const [url,setUrl]=useState(apiBaseUrl);
- useEffect(()=>setUrl(apiBaseUrl),[apiBaseUrl]);
+function SettingsScreen({connectionMessage,printers,selectedPrinter,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage}:{connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string}) {
  return <ScrollView contentContainerStyle={styles.content}>
-  <Text style={styles.greeting}>Pengaturan Koneksi</Text>
-  <Text style={styles.dateText}>Alamat server backend</Text>
+  <Text style={styles.greeting}>Pengaturan</Text>
+  <Text style={styles.dateText}>Koneksi server dikelola melalui konfigurasi aplikasi.</Text>
   <View style={styles.paymentCard}>
-   <Text style={styles.inputLabel}>URL API</Text>
-   <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.10:8080" placeholderTextColor="#A99B90" style={styles.moneyInput}/>
-   <Text style={styles.offlineNote}>Masukkan IP/domain server yang dapat diakses HP. Jangan gunakan localhost pada HP fisik.</Text>
-   <TouchableOpacity style={styles.primaryButton} onPress={()=>onSave(url)}><Text style={styles.primaryButtonText}>Simpan & hubungkan</Text></TouchableOpacity>
+   <Text style={styles.inputLabel}>Status backend</Text>
+   <Text style={styles.productName}>{API_BASE_URL}</Text>
    <Text style={styles.offlineNote}>{connectionMessage}</Text>
+   <TouchableOpacity style={styles.secondaryButton} onPress={()=>void onRefreshPrinters()}><Text style={styles.secondaryButtonText}>Periksa koneksi produk</Text></TouchableOpacity>
   </View>
   <Text style={styles.greeting}>Printer Bluetooth</Text>
   <Text style={styles.dateText}>Pilih printer Rongta yang sudah dipasangkan di pengaturan Bluetooth HP.</Text>
@@ -311,7 +315,7 @@ const tabs: {key: Tab; label: string; symbol: string}[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('home');
   const [catalog,setCatalog] = useState<Product[]>(initialCatalog);
-  const [apiBaseUrl,setApiBaseUrl] = useState('');
+  const [addedMessage,setAddedMessage] = useState('');
   const [loadingCatalog,setLoadingCatalog] = useState(false);
   const [connectionMessage,setConnectionMessage] = useState('');
   const [printers,setPrinters] = useState<PairedPrinter[]>([]);
@@ -325,7 +329,6 @@ export default function App() {
   const paymentInProgress = useRef(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(API_URL_KEY).then(value => {if(value)setApiBaseUrl(value);}).catch(() => {});
     AsyncStorage.getItem('@pak-de-surya/printer-address/v1').then(value => {if(value)setSelectedPrinter(value);}).catch(() => {});
     getTransactions().then(setTransactions).catch(() => {
       Alert.alert('Penyimpanan', 'Riwayat transaksi lokal belum dapat dibaca.');
@@ -334,33 +337,25 @@ export default function App() {
 
 
   const refreshCatalog = useCallback(async () => {
-    if (!apiBaseUrl.trim()) {setConnectionMessage('Atur alamat server pada menu Pengaturan.');return;}
     setLoadingCatalog(true);
     try {
-      const response=await fetch(apiBaseUrl.replace(/\/$/,'')+'/api/products');
+      const response=await fetch(API_BASE_URL.replace(/\/$/,'')+'/api/products');
       if(!response.ok) throw new Error('HTTP '+response.status);
       const rows:ApiProduct[]=await response.json();
       setCatalog(rows.filter(p=>p.active).map(p=>({
         id:String(p.id),name:p.variant?p.name+' · '+p.variant:p.name,
         price:p.price,category:p.category,available:p.active,
-        imageUrl:p.imageUrl?(p.imageUrl.startsWith('http')?p.imageUrl:apiBaseUrl.replace(/\/$/,'')+p.imageUrl):undefined,
+        imageUrl:p.imageUrl?(p.imageUrl.startsWith('http')?p.imageUrl:API_BASE_URL.replace(/\/$/,'')+p.imageUrl):undefined,
       })));
       setConnectionMessage('Terhubung. '+rows.length+' produk diterima.');
     } catch(e) {setConnectionMessage(e instanceof Error?e.message:'Gagal menghubungi server.');}
     finally {setLoadingCatalog(false);}
-  },[apiBaseUrl]);
-  useEffect(()=>{if(apiBaseUrl)void refreshCatalog();},[apiBaseUrl,refreshCatalog]);
+  },[]);
+  useEffect(()=>{void refreshCatalog();},[refreshCatalog]);
   const refreshPrinters=async()=>{try{const paired=await getPairedPrinters();setPrinters(paired);setPrinterMessage(paired.length?paired.length+' perangkat paired ditemukan.':'Belum ada perangkat paired.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Gagal membaca perangkat Bluetooth.');}};
   const choosePrinter=async(address:string)=>{setSelectedPrinter(address);await AsyncStorage.setItem('@pak-de-surya/printer-address/v1',address);setPrinterMessage('Printer tersimpan.');};
   const testPrinter=async()=>{try{await printReceipt(selectedPrinter,'\n\u001b\u0061\u0001PAK DE SURYA\nTEST PRINT RPP02N\nBLUETOOTH SPP OK\n\n');setPrinterMessage('Test print berhasil dikirim.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Test print gagal.');}};
   const printTransaction=async(transaction:Transaction)=>{if(!selectedPrinter){Alert.alert('Printer belum dipilih','Pilih printer Rongta terlebih dahulu di menu Setting.');return;}setPrintingId(transaction.id);try{await printReceipt(selectedPrinter,formatReceipt(transaction));Alert.alert('Struk terkirim','Perintah cetak sudah dikirim ke printer.');}catch(e){Alert.alert('Cetak gagal',e instanceof Error?e.message:'Tidak dapat mencetak struk.');}finally{setPrintingId('');}};
-  const saveApiUrl=async(url:string)=>{
-    const normalized=url.trim().replace(/\/$/,'');
-    await AsyncStorage.setItem(API_URL_KEY,normalized);
-    setApiBaseUrl(normalized);
-    setConnectionMessage('Alamat server disimpan.');
-  };
-
   const cartTotal = useMemo(
     () => cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
     [cart],
@@ -374,6 +369,7 @@ export default function App() {
       }
       return [...current, {productId: product.id, name: product.name, unitPrice: product.price, quantity: 1}];
     });
+    setAddedMessage(`${product.name} berhasil ditambahkan ke keranjang.`);
   };
 
   const changeQuantity = (productId: string, delta: number) => {
@@ -443,10 +439,10 @@ export default function App() {
           ) : activeTab === 'home' ? (
             <HomeScreen navigate={setActiveTab} transactions={transactions} />
           ) : activeTab === 'cashier' ? (
-            <CashierScreen catalog={catalog} apiBaseUrl={apiBaseUrl} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
+            <CashierScreen catalog={catalog} addedMessage={addedMessage} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
           ) : activeTab === 'history' ? (
             <HistoryScreen transactions={transactions} onPrint={printTransaction} printingId={printingId} />
-          ) : <SettingsScreen apiBaseUrl={apiBaseUrl} onSave={saveApiUrl} connectionMessage={connectionMessage} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
+          ) : <SettingsScreen connectionMessage={connectionMessage} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
         </View>
         {!paymentOpen ? (
           <View style={styles.bottomNav}>
