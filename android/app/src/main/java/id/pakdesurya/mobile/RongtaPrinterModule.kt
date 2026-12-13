@@ -73,11 +73,25 @@ class RongtaPrinterModule(context: ReactApplicationContext) : ReactContextBaseJa
                 if (!connected) throw lastError ?: IOException("Tidak dapat terhubung ke printer")
 
                 val output = socket!!.outputStream
-                val payload = byteArrayOf(0x1B, 0x40) + text.toByteArray(Charset.forName("IBM850")) + byteArrayOf(0x1B, 0x64, 0x03)
-                output.write(payload)
-                output.flush()
-                // Give the printer time to consume the final bytes before disconnecting.
-                Thread.sleep(350)
+                val payload = byteArrayOf(0x1B, 0x40) +
+                    text.toByteArray(Charset.forName("IBM850")) +
+                    byteArrayOf(0x1B, 0x64, 0x03)
+
+                // Thermal printers receive data over Bluetooth SPP at a limited rate.
+                // Send small chunks and flush between them so long receipts are not
+                // truncated after the first few lines by the printer's input buffer.
+                var offset = 0
+                val chunkSize = 64
+                while (offset < payload.size) {
+                    val length = minOf(chunkSize, payload.size - offset)
+                    output.write(payload, offset, length)
+                    output.flush()
+                    offset += length
+                    if (offset < payload.size) Thread.sleep(30)
+                }
+
+                // Allow the printer to finish rendering and feeding paper before disconnect.
+                Thread.sleep(1000)
             } catch (error: Exception) {
                 failure = error
             } finally {
