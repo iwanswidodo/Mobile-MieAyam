@@ -14,12 +14,14 @@ import {
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {initialCatalog} from './data/catalog';
 import type {CartItem, Product, Transaction} from './types/pos';
-import {getTransactions, saveTransaction} from './storage/transactionStorage';
+import {getTransactions, replaceTransactions, saveTransaction} from './storage/transactionStorage';
 import {calculateChange, formatRupiah} from './utils/money';
 import {getPairedPrinters, printReceipt, printReceiptWithLogo, type PairedPrinter} from './printer/rongtaPrinter';
 import {RECEIPT_LOGO_BASE64} from './printer/receiptLogo';
 import {formatReceipt, DEFAULT_RECEIPT_SETTINGS, type ReceiptSettings} from './printer/receiptFormatter';
 import {API_BASE_URL} from './config/api';
+import {getCashierSession, loginCashier, logoutCashier, syncTransactions} from './services/syncService';
+import type {SyncResult} from './services/syncService';
 
 type Tab = 'home' | 'cashier' | 'history' | 'settings';
 const RECEIPT_SETTINGS_KEY = '@pak-de-surya/receipt-settings/v1';
@@ -256,7 +258,7 @@ function HistoryScreen({transactions,onPrint,printingId}: {transactions: Transac
         <View key={transaction.id} style={styles.historyCard}>
           <View style={styles.historyTop}>
             <Text style={styles.historyId}>#{transaction.id.slice(-8).toUpperCase()}</Text>
-            <Text style={styles.pendingPill}>Belum disinkronkan</Text>
+            <Text style={styles.pendingPill}>{transaction.syncStatus === 'synced' ? 'Tersinkron' : 'Belum disinkronkan'}</Text>
           </View>
           <Text style={styles.historyDate}>{new Date(transaction.createdAt).toLocaleString('id-ID')}</Text>
           {transaction.items.map(item => (
@@ -351,7 +353,7 @@ function ReceiptSettingsEditor({settings,onChange,onSave}:{settings:ReceiptSetti
   </View>;
 }
 
-function SettingsScreen({receiptSettings,onReceiptSettingsChange,onSaveReceiptSettings,connectionMessage,printers,selectedPrinter,onRefreshCatalog,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage}:{receiptSettings:ReceiptSettings;onReceiptSettingsChange:(value:ReceiptSettings)=>void;onSaveReceiptSettings:()=>void;connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshCatalog:()=>void;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string}) {
+function SettingsScreen({receiptSettings,onReceiptSettingsChange,onSaveReceiptSettings,connectionMessage,printers,selectedPrinter,onRefreshCatalog,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage,onSync,syncMessage,onLogout}:{receiptSettings:ReceiptSettings;onReceiptSettingsChange:(value:ReceiptSettings)=>void;onSaveReceiptSettings:()=>void;connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshCatalog:()=>void;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string;onSync:()=>void;syncMessage:string;onLogout:()=>void}) {
  return <ScrollView contentContainerStyle={styles.content}>
   <Text style={styles.greeting}>Pengaturan</Text>
   <Text style={styles.dateText}>Atur tampilan struk dan koneksi perangkat.</Text>
@@ -360,6 +362,9 @@ function SettingsScreen({receiptSettings,onReceiptSettingsChange,onSaveReceiptSe
    <Text style={styles.inputLabel}>Status backend</Text>
    <Text style={styles.offlineNote}>{connectionMessage}</Text>
    <TouchableOpacity style={styles.secondaryButton} onPress={onRefreshCatalog}><Text style={styles.secondaryButtonText}>Periksa koneksi produk</Text></TouchableOpacity>
+   <TouchableOpacity style={styles.primaryButton} onPress={onSync}><Text style={styles.primaryButtonText}>Sinkronkan transaksi tertunda</Text></TouchableOpacity>
+   <Text style={styles.offlineNote}>{syncMessage}</Text>
+   <TouchableOpacity style={styles.secondaryButton} onPress={onLogout}><Text style={styles.secondaryButtonText}>Keluar dari akun kasir</Text></TouchableOpacity>
   </View>
   <Text style={styles.greeting}>Printer Bluetooth</Text>
   <Text style={styles.dateText}>Pilih printer Rongta yang sudah dipasangkan di pengaturan Bluetooth HP.</Text>
@@ -371,6 +376,26 @@ function SettingsScreen({receiptSettings,onReceiptSettingsChange,onSaveReceiptSe
   </View>
  </ScrollView>;
 }
+
+function LoginScreen({onLogin,loading,error}:{onLogin:(username:string,password:string)=>void;loading:boolean;error:string}) {
+  const [username,setUsername] = useState('');
+  const [password,setPassword] = useState('');
+  return <SafeAreaView style={[styles.safe,{justifyContent:'center',padding:24}]}>
+    <View style={styles.paymentCard}>
+      <Text style={styles.greeting}>Login Kasir</Text>
+      <Text style={styles.dateText}>Masuk untuk membuka POS Mie Ayam Pak De Surya.</Text>
+      <Text style={[styles.inputLabel,{marginTop:20}]}>Username</Text>
+      <TextInput autoCapitalize="none" value={username} onChangeText={setUsername} placeholder="Username kasir" style={styles.moneyInput}/>
+      <Text style={[styles.inputLabel,{marginTop:14}]}>Password</Text>
+      <TextInput secureTextEntry value={password} onChangeText={setPassword} placeholder="Password" style={styles.moneyInput}/>
+      {error ? <Text style={styles.validationText}>{error}</Text> : null}
+      <TouchableOpacity style={[styles.primaryButton,(!username.trim()||!password||loading)&&styles.disabledButton]} disabled={!username.trim()||!password||loading} onPress={()=>onLogin(username.trim(),password)}>
+        <Text style={styles.primaryButtonText}>{loading?'Memeriksa...':'Masuk ke POS'}</Text>
+      </TouchableOpacity>
+    </View>
+  </SafeAreaView>;
+}
+
 function PlaceholderScreen() {
   return (
     <View style={styles.placeholder}>
@@ -391,6 +416,12 @@ const tabs: {key: Tab; label: string; symbol: string}[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('home');
+  const [cashierToken,setCashierToken] = useState('');
+  const [cashierUsername,setCashierUsername] = useState('');
+  const [sessionLoading,setSessionLoading] = useState(true);
+  const [loginLoading,setLoginLoading] = useState(false);
+  const [loginError,setLoginError] = useState('');
+  const [syncMessage,setSyncMessage] = useState('Belum ada sinkronisasi.');
   const [catalog,setCatalog] = useState<Product[]>(initialCatalog);
   const [addedMessage,setAddedMessage] = useState('');
   const [loadingCatalog,setLoadingCatalog] = useState(false);
@@ -414,11 +445,46 @@ export default function App() {
         try { setReceiptSettings({...DEFAULT_RECEIPT_SETTINGS,...JSON.parse(value)}); } catch {}
       }
     }).catch(() => {});
+    getCashierSession().then(session=>{if(session){setCashierToken(session.token);setCashierUsername(session.username);}}).catch(()=>{}).finally(()=>setSessionLoading(false));
     getTransactions().then(setTransactions).catch(() => {
       Alert.alert('Penyimpanan', 'Riwayat transaksi lokal belum dapat dibaca.');
     });
   }, []);
 
+
+  const handleLogin = async (username:string,password:string) => {
+    setLoginLoading(true);setLoginError('');
+    try {
+      // Temporary offline-only access for this test build. Never used for server sync.
+      if(username==='kasir' && password==='pakdesurya123') {
+        setCashierToken('LOCAL_OFFLINE_SESSION');
+        setCashierUsername('kasir');
+        setSyncMessage('Mode lokal sementara: transaksi hanya tersimpan di perangkat.');
+        return;
+      }
+      const session=await loginCashier(username,password);
+      setCashierToken(session.token);setCashierUsername(session.username);
+    } catch(e) {setLoginError(e instanceof Error?e.message:'Login gagal.');}
+    finally {setLoginLoading(false);}
+  };
+  const handleLogout = async () => {await logoutCashier();setCashierToken('');setCashierUsername('');setSyncMessage('Anda telah keluar. Transaksi lokal tetap aman.');};
+  const syncPending = useCallback(async () => {
+    if(!cashierToken){setSyncMessage('Login kasir diperlukan untuk sinkronisasi.');return;}
+    if(cashierToken==='LOCAL_OFFLINE_SESSION'){setSyncMessage('Mode lokal sementara: transaksi tersimpan di perangkat dan belum dikirim ke server.');return;}
+    const local=await getTransactions();
+    const pending=local.filter(tx=>tx.syncStatus==='pending');
+    if(!pending.length){setSyncMessage('Semua transaksi sudah tersinkron.');return;}
+    try {
+      const results:SyncResult[]=await syncTransactions(cashierToken,pending);
+      const syncedIds=new Set(results.filter(item=>item.status==='synced'||item.status==='already_synced').map(item=>item.id));
+      const updated=local.map(tx=>syncedIds.has(tx.id)?{...tx,syncStatus:'synced' as const}:tx);
+      await replaceTransactions(updated);setTransactions(updated);
+      const rejected=results.filter(item=>item.status==='rejected').length;
+      setSyncMessage((syncedIds.size)+' transaksi berhasil disinkronkan.'+(rejected?' '+rejected+' ditolak; periksa data transaksi.':''));
+    } catch(e) {setSyncMessage(e instanceof Error?e.message:'Sinkronisasi gagal. Transaksi tetap tersimpan di perangkat.');}
+  },[cashierToken]);
+
+  useEffect(()=>{if(cashierToken){void syncPending();}},[cashierToken,syncPending]);
 
   const refreshCatalog = useCallback(async () => {
     setLoadingCatalog(true);
@@ -487,6 +553,7 @@ export default function App() {
       setActiveTab('history');
       setPreviewTransaction(transaction);
       Alert.alert('Transaksi tersimpan', 'Pembayaran berhasil. Periksa preview struk sebelum mencetak.');
+      if(cashierToken){void syncPending();}
     } catch {
       Alert.alert('Gagal menyimpan', 'Transaksi belum tersimpan. Jangan tutup aplikasi dan coba lagi.');
     } finally {
@@ -494,6 +561,9 @@ export default function App() {
       setSavingPayment(false);
     }
   };
+
+  if(sessionLoading) return <SafeAreaView style={styles.safe}><Text style={styles.dateText}>Memeriksa sesi kasir...</Text></SafeAreaView>;
+  if(!cashierToken) return <LoginScreen onLogin={handleLogin} loading={loginLoading} error={loginError}/>;
 
   return (
     <SafeAreaProvider>
@@ -521,7 +591,7 @@ export default function App() {
             <CashierScreen catalog={catalog} addedMessage={addedMessage} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
           ) : activeTab === 'history' ? (
             <HistoryScreen transactions={transactions} onPrint={transaction=>setPreviewTransaction(transaction)} printingId={printingId} />
-          ) : <SettingsScreen receiptSettings={receiptSettings} onReceiptSettingsChange={setReceiptSettings} onSaveReceiptSettings={saveReceiptSettings} connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
+          ) : <SettingsScreen receiptSettings={receiptSettings} onReceiptSettingsChange={setReceiptSettings} onSaveReceiptSettings={saveReceiptSettings} connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} onSync={()=>void syncPending()} syncMessage={syncMessage} onLogout={()=>void handleLogout()} />}
         </View>
         {!paymentOpen && !previewTransaction ? (
           <View style={styles.bottomNav}>
