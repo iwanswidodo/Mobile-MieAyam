@@ -147,10 +147,10 @@ function CashierScreen({
           <View style={styles.emptyCatalog}>
             <Text style={styles.emptyIcon}>▦</Text>
             <Text style={styles.emptyTitle}>Belum ada produk</Text>
-            <Text style={styles.emptyText}>{loadingCatalog?"Mengambil produk dari server...":"Belum ada produk. Periksa alamat server di Pengaturan."}</Text>
+            <Text style={styles.emptyText}>{loadingCatalog?"Mengambil produk dari server...":"Belum ada produk dari server. Periksa koneksi backend atau data produk di dashboard."}</Text>
           </View>
-        ) : (
-          {Object.entries(catalog.filter(product => product.available).reduce<Record<string,Product[]>>((groups, product) => {
+         ) : (
+          Object.entries(catalog.filter(product => product.available).reduce<Record<string,Product[]>>((groups, product) => {
             const category=(product.category || 'Lainnya').trim();
             (groups[category] ||= []).push(product);
             return groups;
@@ -274,7 +274,7 @@ function HistoryScreen({transactions,onPrint,printingId}: {transactions: Transac
   );
 }
 
-function SettingsScreen({connectionMessage,printers,selectedPrinter,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage}:{connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string}) {
+function SettingsScreen({connectionMessage,printers,selectedPrinter,onRefreshCatalog,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage}:{connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshCatalog:()=>void;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string}) {
  return <ScrollView contentContainerStyle={styles.content}>
   <Text style={styles.greeting}>Pengaturan</Text>
   <Text style={styles.dateText}>Koneksi server dikelola melalui konfigurasi aplikasi.</Text>
@@ -282,7 +282,7 @@ function SettingsScreen({connectionMessage,printers,selectedPrinter,onRefreshPri
    <Text style={styles.inputLabel}>Status backend</Text>
    <Text style={styles.productName}>{API_BASE_URL}</Text>
    <Text style={styles.offlineNote}>{connectionMessage}</Text>
-   <TouchableOpacity style={styles.secondaryButton} onPress={()=>void onRefreshPrinters()}><Text style={styles.secondaryButtonText}>Periksa koneksi produk</Text></TouchableOpacity>
+   <TouchableOpacity style={styles.secondaryButton} onPress={onRefreshCatalog}><Text style={styles.secondaryButtonText}>Periksa koneksi produk</Text></TouchableOpacity>
   </View>
   <Text style={styles.greeting}>Printer Bluetooth</Text>
   <Text style={styles.dateText}>Pilih printer Rongta yang sudah dipasangkan di pengaturan Bluetooth HP.</Text>
@@ -442,7 +442,7 @@ export default function App() {
             <CashierScreen catalog={catalog} addedMessage={addedMessage} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
           ) : activeTab === 'history' ? (
             <HistoryScreen transactions={transactions} onPrint={printTransaction} printingId={printingId} />
-          ) : <SettingsScreen connectionMessage={connectionMessage} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
+          ) : <SettingsScreen connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
         </View>
         {!paymentOpen ? (
           <View style={styles.bottomNav}>
