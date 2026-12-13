@@ -26,7 +26,6 @@ export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
   showPaymentDetails: true,
 };
 
-// Rongta RPP02N 58mm: conservative 32-character line width.
 const WIDTH = 32;
 
 function rule(char = '-'): string {
@@ -35,13 +34,13 @@ function rule(char = '-'): string {
 
 function printerSafe(value: string): string {
   return value
-    .replace(/\\u00a0/g, ' ')
+    .replace(/\u00a0/g, ' ')
     .replace(/[–—−]/g, '-')
     .replace(/[•·]/g, '*')
     .replace(/[’‘]/g, "'")
     .replace(/[“”]/g, '"')
-    .replace(/[^\\x20-\\x7E]/g, '?')
-    .replace(/[\\r\\n\\t]/g, ' ')
+    .replace(/[^\x20-\x7E]/g, '?')
+    .replace(/[\r\n\t]/g, ' ')
     .trim();
 }
 
@@ -106,5 +105,5 @@ export function formatReceipt(
   }
   lines.push('', '', '');
 
-  return lines.map(printerSafe).join('\\r\\n');
+  return lines.map(printerSafe).join('\r\n');
 }
