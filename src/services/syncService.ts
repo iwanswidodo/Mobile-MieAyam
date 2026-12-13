@@ -39,22 +39,27 @@ export async function logoutCashier(): Promise<void> {
 
 export async function syncTransactions(token: string, transactions: Transaction[]): Promise<SyncResult[]> {
   if (transactions.length === 0) return [];
-  const response = await fetch(apiUrl('/api/transactions/sync'), {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token},
-    body: JSON.stringify({transactions: transactions.slice(0, 100).map(tx => ({
-      id: tx.id,
-      createdAt: tx.createdAt,
-      items: tx.items,
-      subtotal: tx.subtotal,
-      total: tx.total,
-      paymentMethod: tx.paymentMethod,
-      amountReceived: tx.amountReceived,
-      change: tx.change,
-    }))}),
-  });
-  if (response.status === 401) throw new Error('Sesi kasir berakhir. Silakan login kembali.');
-  if (!response.ok) throw new Error('Sinkronisasi gagal. HTTP ' + response.status);
-  const body: {results: SyncResult[]} = await response.json();
-  return body.results || [];
+  const allResults: SyncResult[] = [];
+  for (let offset = 0; offset < transactions.length; offset += 100) {
+    const batch = transactions.slice(offset, offset + 100);
+    const response = await fetch(apiUrl('/api/transactions/sync'), {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token},
+      body: JSON.stringify({transactions: batch.map(tx => ({
+        id: tx.id,
+        createdAt: tx.createdAt,
+        items: tx.items,
+        subtotal: tx.subtotal,
+        total: tx.total,
+        paymentMethod: tx.paymentMethod,
+        amountReceived: tx.amountReceived,
+        change: tx.change,
+      }))}),
+    });
+    if (response.status === 401) throw new Error('Sesi kasir berakhir. Silakan login kembali.');
+    if (!response.ok) throw new Error('Sinkronisasi gagal. HTTP ' + response.status);
+    const body: {results: SyncResult[]} = await response.json();
+    allResults.push(...(body.results || []));
+  }
+  return allResults;
 }
