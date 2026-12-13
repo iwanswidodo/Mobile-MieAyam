@@ -14,7 +14,7 @@ import {
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {initialCatalog} from './data/catalog';
 import type {CartItem, Product, Transaction} from './types/pos';
-import {getTransactions, saveTransaction} from './storage/transactionStorage';
+import {getTransactions, replaceTransactions, saveTransaction} from './storage/transactionStorage';
 import {calculateChange, formatRupiah} from './utils/money';
 import {getPairedPrinters, printReceipt, printReceiptWithLogo, type PairedPrinter} from './printer/rongtaPrinter';
 import {RECEIPT_LOGO_BASE64} from './printer/receiptLogo';
@@ -258,7 +258,7 @@ function HistoryScreen({transactions,onPrint,printingId}: {transactions: Transac
         <View key={transaction.id} style={styles.historyCard}>
           <View style={styles.historyTop}>
             <Text style={styles.historyId}>#{transaction.id.slice(-8).toUpperCase()}</Text>
-            <Text style={styles.pendingPill}>Belum disinkronkan</Text>
+            <Text style={styles.pendingPill}>{transaction.syncStatus === 'synced' ? 'Tersinkron' : 'Belum disinkronkan'}</Text>
           </View>
           <Text style={styles.historyDate}>{new Date(transaction.createdAt).toLocaleString('id-ID')}</Text>
           {transaction.items.map(item => (
@@ -469,6 +469,8 @@ export default function App() {
     } catch(e) {setSyncMessage(e instanceof Error?e.message:'Sinkronisasi gagal. Transaksi tetap tersimpan di perangkat.');}
   },[cashierToken]);
 
+  useEffect(()=>{if(cashierToken){void syncPending();}},[cashierToken,syncPending]);
+
   const refreshCatalog = useCallback(async () => {
     setLoadingCatalog(true);
     try {
@@ -574,7 +576,7 @@ export default function App() {
             <CashierScreen catalog={catalog} addedMessage={addedMessage} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
           ) : activeTab === 'history' ? (
             <HistoryScreen transactions={transactions} onPrint={transaction=>setPreviewTransaction(transaction)} printingId={printingId} />
-          ) : <SettingsScreen receiptSettings={receiptSettings} onReceiptSettingsChange={setReceiptSettings} onSaveReceiptSettings={saveReceiptSettings} connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
+          ) : <SettingsScreen receiptSettings={receiptSettings} onReceiptSettingsChange={setReceiptSettings} onSaveReceiptSettings={saveReceiptSettings} connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} onSync={()=>void syncPending()} syncMessage={syncMessage} onLogout={()=>void handleLogout()} />}
         </View>
         {!paymentOpen && !previewTransaction ? (
           <View style={styles.bottomNav}>
