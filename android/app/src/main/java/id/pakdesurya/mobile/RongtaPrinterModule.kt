@@ -70,7 +70,7 @@ class RongtaPrinterModule(context: ReactApplicationContext) : ReactContextBaseJa
                 payload.write(byteArrayOf(0x0A))
                 // Center the store name and tagline using printer alignment commands,
                 // not leading spaces (which are trimmed by receipt text sanitization).
-                val lines = text.split("\\r\\n")
+                val lines = text.split("\r\n")
                 lines.forEachIndexed { index, line ->
                     if (index < 2) {
                         payload.write(byteArrayOf(0x1B, 0x61, 0x01)) // Center
