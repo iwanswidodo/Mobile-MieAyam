@@ -266,7 +266,7 @@ function HistoryScreen({transactions,onPrint,printingId}: {transactions: Transac
           </View>
           <Text style={styles.historyMeta}>Tunai {formatRupiah(transaction.amountReceived)} · Kembalian {formatRupiah(transaction.change)}</Text>
           <TouchableOpacity style={styles.secondaryButton} disabled={!!printingId} onPress={()=>onPrint(transaction)}>
-            <Text style={styles.secondaryButtonText}>{printingId===transaction.id?'Mengirim ke printer...':'Cetak ulang struk'}</Text>
+            <Text style={styles.secondaryButtonText}>{printingId===transaction.id?'Memproses...':'Preview & cetak ulang'}</Text>
           </TouchableOpacity>
         </View>
       ))}
@@ -473,7 +473,7 @@ export default function App() {
           ) : activeTab === 'cashier' ? (
             <CashierScreen catalog={catalog} addedMessage={addedMessage} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
           ) : activeTab === 'history' ? (
-            <HistoryScreen transactions={transactions} onPrint={printTransaction} printingId={printingId} />
+            <HistoryScreen transactions={transactions} onPrint={transaction=>setPreviewTransaction(transaction)} printingId={printingId} />
           ) : <SettingsScreen connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
         </View>
         {!paymentOpen && !previewTransaction ? (
