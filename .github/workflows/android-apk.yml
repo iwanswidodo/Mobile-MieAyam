@@ -1,6 +1,9 @@
 name: Build POS MieAyam Android APK
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/rpp02n-bluetooth-printing
 permissions:
   contents: read
 jobs:
