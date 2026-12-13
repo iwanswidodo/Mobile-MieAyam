@@ -8,14 +8,14 @@ function rule(char = '-'): string {
 }
 
 function fit(value: string, width = WIDTH): string {
-  const clean = value.replace(/[\\r\\n\\t]/g, ' ').trim();
+  const clean = value.replace(/[\r\n\t]/g, ' ').trim();
   return clean.length > width ? clean.slice(0, width) : clean;
 }
 
 function twoColumns(left: string, right: string): string {
-  const a = fit(left, WIDTH - Math.min(right.length, WIDTH - 1));
   const b = fit(right);
-  return a.padEnd(Math.max(0, WIDTH - b.length)) + b;
+  const a = fit(left, Math.max(1, WIDTH - b.length - 1));
+  return a.padEnd(Math.max(1, WIDTH - b.length)) + b;
 }
 
 export function formatReceipt(transaction: Transaction): string {
@@ -24,10 +24,10 @@ export function formatReceipt(transaction: Transaction): string {
     timeStyle: 'short',
   });
   const lines: string[] = [
-    '\\x1b\\x61\\x01',
+    '\x1b\x61\x01',
     'MIE AYAM PAK DE SURYA',
-    'LEZAT • HALAL • BERKAH',
-    '\\x1b\\x61\\x00',
+    'LEZAT - HALAL - BERKAH',
+    '\x1b\x61\x00',
     rule('='),
     'STRUK PEMBAYARAN',
     fit('No: ' + transaction.id.slice(-12).toUpperCase()),
@@ -52,5 +52,5 @@ export function formatReceipt(transaction: Transaction): string {
   lines.push('Terima kasih atas pesanan Anda!');
   lines.push('Semoga hari Anda menyenangkan.');
   lines.push('', '', '');
-  return lines.join('\\n');
+  return lines.join('\n');
 }
