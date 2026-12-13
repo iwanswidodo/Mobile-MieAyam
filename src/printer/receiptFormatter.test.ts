@@ -1,4 +1,4 @@
-import {formatReceipt} from './receiptFormatter';
+import {formatReceipt, DEFAULT_RECEIPT_SETTINGS} from './receiptFormatter';
 import type {Transaction} from '../types/pos';
 
 const transaction: Transaction = {
@@ -16,9 +16,10 @@ const transaction: Transaction = {
 };
 
 describe('Rongta receipt formatter', () => {
-  it('includes order, item, total, cash and change details', () => {
+  it('includes order, item, total, cash and change details by default', () => {
     const receipt = formatReceipt(transaction);
     expect(receipt).toContain('STRUK PEMBAYARAN');
+    expect(receipt).toContain('MIE AYAM PAK DE SURYA');
     expect(receipt).toContain('Mie Jebew Asin');
     expect(receipt).toContain('SUBTOTAL');
     expect(receipt).toContain('TOTAL');
@@ -27,6 +28,38 @@ describe('Rongta receipt formatter', () => {
     expect(receipt).toContain('Rp 20,000');
     expect(receipt).toContain('Rp 50,000');
     expect(receipt).toContain('Rp 30,000');
+  });
+
+  it('uses custom store details and footer', () => {
+    const receipt = formatReceipt(transaction, {
+      ...DEFAULT_RECEIPT_SETTINGS,
+      storeName: 'TOKO IWAN',
+      tagline: 'MIE ENAK',
+      address: 'Jalan Melati 10',
+      phone: '08123456789',
+      headerNote: 'Pesan antar tersedia',
+      footerMessage: 'Terima kasih!',
+    });
+    expect(receipt).toContain('TOKO IWAN');
+    expect(receipt).toContain('Jalan Melati 10');
+    expect(receipt).toContain('WA: 08123456789');
+    expect(receipt).toContain('Pesan antar tersedia');
+    expect(receipt).toContain('Terima kasih!');
+  });
+
+  it('hides optional transaction fields when disabled', () => {
+    const receipt = formatReceipt(transaction, {
+      ...DEFAULT_RECEIPT_SETTINGS,
+      showReceiptNumber: false,
+      showDate: false,
+      showSubtotal: false,
+      showPaymentDetails: false,
+    });
+    expect(receipt).not.toContain('No:');
+    expect(receipt).not.toContain('SUBTOTAL');
+    expect(receipt).not.toContain('TUNAI');
+    expect(receipt).not.toContain('KEMBALIAN');
+    expect(receipt).toContain('TOTAL');
   });
 
   it('uses plain text without ESC/POS alignment control codes', () => {
