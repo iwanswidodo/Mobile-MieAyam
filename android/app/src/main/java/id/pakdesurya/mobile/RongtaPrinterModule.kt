@@ -67,9 +67,20 @@ class RongtaPrinterModule(context: ReactApplicationContext) : ReactContextBaseJa
                 payload.write(byteArrayOf(0x1B, 0x40)) // Initialize printer
                 payload.write(byteArrayOf(0x1B, 0x61, 0x01)) // Center logo
                 payload.write(buildRasterLogo(logoBase64))
-                payload.write(byteArrayOf(0x0A, 0x1B, 0x61, 0x00)) // New line, left align text
-                payload.write(text.toByteArray(Charset.forName("IBM850")))
-                payload.write(byteArrayOf(0x1B, 0x64, 0x03))
+                payload.write(byteArrayOf(0x0A))
+                // Center the store name and tagline using printer alignment commands,
+                // not leading spaces (which are trimmed by receipt text sanitization).
+                val lines = text.split("\\r\\n")
+                lines.forEachIndexed { index, line ->
+                    if (index < 2) {
+                        payload.write(byteArrayOf(0x1B, 0x61, 0x01)) // Center
+                    } else {
+                        payload.write(byteArrayOf(0x1B, 0x61, 0x00)) // Left
+                    }
+                    payload.write(line.toByteArray(Charset.forName("IBM850")))
+                    payload.write(byteArrayOf(0x0A))
+                }
+                payload.write(byteArrayOf(0x1B, 0x61, 0x00, 0x1B, 0x64, 0x03))
                 sendPayload(address, payload.toByteArray())
                 promise.resolve(true)
             } catch (error: Exception) {
