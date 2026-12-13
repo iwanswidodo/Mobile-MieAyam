@@ -16,7 +16,8 @@ import {initialCatalog} from './data/catalog';
 import type {CartItem, Product, Transaction} from './types/pos';
 import {getTransactions, saveTransaction} from './storage/transactionStorage';
 import {calculateChange, formatRupiah} from './utils/money';
-import {getPairedPrinters, printReceipt, type PairedPrinter} from './printer/rongtaPrinter';
+import {getPairedPrinters, printReceipt, printReceiptWithLogo, type PairedPrinter} from './printer/rongtaPrinter';
+import {RECEIPT_LOGO_BASE64} from './printer/receiptLogo';
 import {formatReceipt, DEFAULT_RECEIPT_SETTINGS, type ReceiptSettings} from './printer/receiptFormatter';
 import {API_BASE_URL} from './config/api';
 
@@ -282,6 +283,7 @@ function ReceiptPreviewScreen({transaction,onBack,onPrint,printing,receiptSettin
       <Text style={styles.greeting}>Preview Struk</Text>
       <Text style={styles.dateText}>Periksa detail pesanan sebelum dicetak.</Text>
       <View style={styles.receiptPreview}>
+        <Image source={require('../assets/pak-de-surya-logo.png')} style={styles.receiptLogo} resizeMode="contain" />
         <Text style={styles.receiptBrand}>{receiptSettings.storeName}</Text>
         {receiptSettings.tagline ? <Text style={styles.receiptMeta}>{receiptSettings.tagline}</Text> : null}
         {receiptSettings.address ? <Text style={styles.receiptMeta}>{receiptSettings.address}</Text> : null}
@@ -436,7 +438,7 @@ export default function App() {
   const refreshPrinters=async()=>{try{const paired=await getPairedPrinters();setPrinters(paired);setPrinterMessage(paired.length?paired.length+' perangkat paired ditemukan.':'Belum ada perangkat paired.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Gagal membaca perangkat Bluetooth.');}};
   const choosePrinter=async(address:string)=>{setSelectedPrinter(address);await AsyncStorage.setItem('@pak-de-surya/printer-address/v1',address);setPrinterMessage('Printer tersimpan.');};
   const testPrinter=async()=>{try{await printReceipt(selectedPrinter,'\n\u001b\u0061\u0001PAK DE SURYA\nTEST PRINT RPP02N\nBLUETOOTH SPP OK\n\n');setPrinterMessage('Test print berhasil dikirim.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Test print gagal.');}};
-  const saveReceiptSettings=async()=>{try{await AsyncStorage.setItem(RECEIPT_SETTINGS_KEY,JSON.stringify(receiptSettings));Alert.alert('Pengaturan tersimpan','Custom struk akan digunakan untuk transaksi berikutnya dan cetak ulang.');}catch{Alert.alert('Gagal menyimpan','Pengaturan struk belum berhasil disimpan.');}};\n  const printTransaction=async(transaction:Transaction)=>{if(!selectedPrinter){Alert.alert('Printer belum dipilih','Pilih printer Rongta terlebih dahulu di menu Setting.');return;}setPrintingId(transaction.id);try{await printReceipt(selectedPrinter,formatReceipt(transaction,receiptSettings));Alert.alert('Struk terkirim','Perintah cetak sudah dikirim ke printer.');}catch(e){Alert.alert('Cetak gagal',e instanceof Error?e.message:'Tidak dapat mencetak struk.');}finally{setPrintingId('');}};
+  const saveReceiptSettings=async()=>{try{await AsyncStorage.setItem(RECEIPT_SETTINGS_KEY,JSON.stringify(receiptSettings));Alert.alert('Pengaturan tersimpan','Custom struk akan digunakan untuk transaksi berikutnya dan cetak ulang.');}catch{Alert.alert('Gagal menyimpan','Pengaturan struk belum berhasil disimpan.');}};\n  const printTransaction=async(transaction:Transaction)=>{if(!selectedPrinter){Alert.alert('Printer belum dipilih','Pilih printer Rongta terlebih dahulu di menu Setting.');return;}setPrintingId(transaction.id);try{await printReceiptWithLogo(selectedPrinter,RECEIPT_LOGO_BASE64,formatReceipt(transaction,receiptSettings));Alert.alert('Struk terkirim','Perintah cetak sudah dikirim ke printer.');}catch(e){Alert.alert('Cetak gagal',e instanceof Error?e.message:'Tidak dapat mencetak struk.');}finally{setPrintingId('');}};
   const cartTotal = useMemo(
     () => cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
     [cart],
@@ -617,6 +619,7 @@ const styles = StyleSheet.create({
   secondaryButtonText: {fontSize: 12, fontWeight: '800', color: colors.accent},
   disabledButton: {opacity: 0.38},
   receiptPreview: {backgroundColor:'#FFFFFF',borderRadius:12,padding:22,marginTop:20,borderWidth:1,borderColor:colors.line},
+  receiptLogo: {width:110,height:110,alignSelf:'center',marginBottom:8},
   receiptBrand: {fontSize:16,fontWeight:'900',color:'#222222',textAlign:'center',letterSpacing:1},
   receiptMeta: {fontSize:11,color:'#555555',textAlign:'center',marginTop:4},
   receiptDivider: {borderTopWidth:1,borderColor:'#999999',borderStyle:'dashed',marginVertical:13},
