@@ -440,7 +440,7 @@ export default function App() {
   const choosePrinter=async(address:string)=>{setSelectedPrinter(address);await AsyncStorage.setItem('@pak-de-surya/printer-address/v1',address);setPrinterMessage('Printer tersimpan.');};
   const testPrinter=async()=>{try{await printReceipt(selectedPrinter,'\n\u001b\u0061\u0001PAK DE SURYA\nTEST PRINT RPP02N\nBLUETOOTH SPP OK\n\n');setPrinterMessage('Test print berhasil dikirim.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Test print gagal.');}};
   const saveReceiptSettings=async()=>{try{await AsyncStorage.setItem(RECEIPT_SETTINGS_KEY,JSON.stringify(receiptSettings));Alert.alert('Pengaturan tersimpan','Custom struk akan digunakan untuk transaksi berikutnya dan cetak ulang.');}catch{Alert.alert('Gagal menyimpan','Pengaturan struk belum berhasil disimpan.');}};
-  const printTransaction=async(transaction:Transaction)=>{if(!selectedPrinter){Alert.alert('Printer belum dipilih','Pilih printer Rongta terlebih dahulu di menu Setting.');return;}setPrintingId(transaction.id);try{await printReceiptWithLogo(selectedPrinter,RECEIPT_LOGO_BASE64,formatReceipt(transaction,receiptSettings));Alert.alert('Struk terkirim','Perintah cetak sudah dikirim ke printer.');}catch(e){Alert.alert('Cetak gagal',e instanceof Error?e.message:'Tidak dapat mencetak struk.');}finally{setPrintingId('');}};
+  const printTransaction=async(transaction:Transaction,settingsToPrint:ReceiptSettings=receiptSettings)=>{if(!selectedPrinter){Alert.alert('Printer belum dipilih','Pilih printer Rongta terlebih dahulu di menu Setting.');return;}setPrintingId(transaction.id);try{const receiptText=formatReceipt(transaction,{...settingsToPrint});await printReceiptWithLogo(selectedPrinter,RECEIPT_LOGO_BASE64,receiptText);Alert.alert('Struk terkirim','Struk dicetak menggunakan pengaturan yang tampil pada preview.');}catch(e){Alert.alert('Cetak gagal',e instanceof Error?e.message:'Tidak dapat mencetak struk.');}finally{setPrintingId('');}};
   const cartTotal = useMemo(
     () => cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
     [cart],
@@ -512,7 +512,7 @@ export default function App() {
         </View>
         <View style={styles.screen}>
           {previewTransaction ? (
-            <ReceiptPreviewScreen transaction={previewTransaction} receiptSettings={receiptSettings} onBack={() => setPreviewTransaction(null)} onPrint={() => { const transaction=previewTransaction; setPreviewTransaction(null); void printTransaction(transaction); }} printing={printingId===previewTransaction.id} />
+            <ReceiptPreviewScreen transaction={previewTransaction} receiptSettings={receiptSettings} onBack={() => setPreviewTransaction(null)} onPrint={() => { const transaction=previewTransaction; const settingsSnapshot={...receiptSettings}; setPreviewTransaction(null); void printTransaction(transaction,settingsSnapshot); }} printing={printingId===previewTransaction.id} />
           ) : paymentOpen ? (
             <PaymentScreen total={cartTotal} onBack={() => setPaymentOpen(false)} onComplete={completePayment} saving={savingPayment} />
           ) : activeTab === 'home' ? (
