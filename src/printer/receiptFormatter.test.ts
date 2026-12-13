@@ -24,18 +24,25 @@ describe('Rongta receipt formatter', () => {
     expect(receipt).toContain('TOTAL');
     expect(receipt).toContain('TUNAI');
     expect(receipt).toContain('KEMBALIAN');
-    expect(receipt).toContain('20.000');
-    expect(receipt).toContain('50.000');
-    expect(receipt).toContain('30.000');
+    expect(receipt).toContain('Rp 20,000');
+    expect(receipt).toContain('Rp 50,000');
+    expect(receipt).toContain('Rp 30,000');
   });
 
-  it('contains ESC/POS center and left alignment commands', () => {
+  it('uses plain text without ESC/POS alignment control codes', () => {
     const receipt = formatReceipt(transaction);
-    expect(receipt).toContain('\x1b\x61\x01');
-    expect(receipt).toContain('\x1b\x61\x00');
+    expect(receipt).not.toContain('\\x1b');
+    expect(receipt).not.toContain('\\x01');
   });
 
-  it('uses line breaks between receipt rows', () => {
-    expect(formatReceipt(transaction)).toContain('MIE AYAM PAK DE SURYA\n');
+  it('uses CRLF line breaks between receipt rows', () => {
+    expect(formatReceipt(transaction)).toContain('MIE AYAM PAK DE SURYA\\r\\n');
+  });
+
+  it('keeps every printable line within the 32-character paper width', () => {
+    const receipt = formatReceipt(transaction);
+    receipt.split('\\r\\n').forEach(line => {
+      expect(line.length).toBeLessThanOrEqual(32);
+    });
   });
 });
