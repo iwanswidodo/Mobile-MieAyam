@@ -452,10 +452,25 @@ export default function App() {
   }, []);
 
 
-  const handleLogin = async (username:string,password:string) => {setLoginLoading(true);setLoginError('');try{const session=await loginCashier(username,password);setCashierToken(session.token);setCashierUsername(session.username);}catch(e){setLoginError(e instanceof Error?e.message:'Login gagal.');}finally{setLoginLoading(false);}};
+  const handleLogin = async (username:string,password:string) => {
+    setLoginLoading(true);setLoginError('');
+    try {
+      // Temporary offline-only access for this test build. Never used for server sync.
+      if(username==='kasir' && password==='pakdesurya123') {
+        setCashierToken('LOCAL_OFFLINE_SESSION');
+        setCashierUsername('kasir');
+        setSyncMessage('Mode lokal sementara: transaksi hanya tersimpan di perangkat.');
+        return;
+      }
+      const session=await loginCashier(username,password);
+      setCashierToken(session.token);setCashierUsername(session.username);
+    } catch(e) {setLoginError(e instanceof Error?e.message:'Login gagal.');}
+    finally {setLoginLoading(false);}
+  };
   const handleLogout = async () => {await logoutCashier();setCashierToken('');setCashierUsername('');setSyncMessage('Anda telah keluar. Transaksi lokal tetap aman.');};
   const syncPending = useCallback(async () => {
     if(!cashierToken){setSyncMessage('Login kasir diperlukan untuk sinkronisasi.');return;}
+    if(cashierToken==='LOCAL_OFFLINE_SESSION'){setSyncMessage('Mode lokal sementara: transaksi tersimpan di perangkat dan belum dikirim ke server.');return;}
     const local=await getTransactions();
     const pending=local.filter(tx=>tx.syncStatus==='pending');
     if(!pending.length){setSyncMessage('Semua transaksi sudah tersinkron.');return;}
