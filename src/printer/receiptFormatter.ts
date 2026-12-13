@@ -44,6 +44,40 @@ function printerSafe(value: string): string {
     .trim();
 }
 
+function wrap(value: string, width = WIDTH): string[] {
+  const clean = printerSafe(value);
+  if (!clean) return [];
+
+  const words = clean.split(/\s+/);
+  const result: string[] = [];
+  let line = '';
+
+  for (const word of words) {
+    if (word.length > width) {
+      if (line) {
+        result.push(line);
+        line = '';
+      }
+      for (let offset = 0; offset < word.length; offset += width) {
+        result.push(word.slice(offset, offset + width));
+      }
+      continue;
+    }
+
+    if (!line) {
+      line = word;
+    } else if (line.length + 1 + word.length <= width) {
+      line += ' ' + word;
+    } else {
+      result.push(line);
+      line = word;
+    }
+  }
+
+  if (line) result.push(line);
+  return result;
+}
+
 function fit(value: string, width = WIDTH): string {
   const clean = printerSafe(value);
   return clean.length > width ? clean.slice(0, width) : clean;
@@ -77,10 +111,10 @@ export function formatReceipt(
 
   const lines: string[] = [
     center(settings.storeName.toUpperCase()),
-    ...(settings.tagline.trim() ? [center(settings.tagline)] : []),
-    ...(settings.address.trim() ? [fit(settings.address)] : []),
-    ...(settings.phone.trim() ? [fit('WA: ' + settings.phone)] : []),
-    ...(settings.headerNote.trim() ? [fit(settings.headerNote)] : []),
+    ...(settings.tagline.trim() ? wrap(settings.tagline).map(line => center(line)) : []),
+    ...(settings.address.trim() ? wrap(settings.address) : []),
+    ...(settings.phone.trim() ? wrap('WA: ' + settings.phone) : []),
+    ...(settings.headerNote.trim() ? wrap(settings.headerNote) : []),
     rule('='),
     'STRUK PEMBAYARAN',
     ...(settings.showReceiptNumber ? [fit('No: ' + transaction.id.slice(-12).toUpperCase())] : []),
@@ -89,7 +123,7 @@ export function formatReceipt(
   ];
 
   transaction.items.forEach(item => {
-    lines.push(fit(item.name));
+    lines.push(...wrap(item.name));
     lines.push(twoColumns(
       String(item.quantity) + ' x ' + rupiah(item.unitPrice),
       rupiah(item.quantity * item.unitPrice),
@@ -107,7 +141,7 @@ export function formatReceipt(
   }
   lines.push(rule('='));
   if (settings.footerMessage.trim()) {
-    lines.push(fit(settings.footerMessage));
+    lines.push(...wrap(settings.footerMessage));
   }
   lines.push('', '', '');
 
