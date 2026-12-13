@@ -6,7 +6,7 @@ const TOKEN_KEY = '@pak-de-surya/cashier-token/v1';
 const USERNAME_KEY = '@pak-de-surya/cashier-username/v1';
 
 type LoginResponse = {token: string; username: string; expiresAt: number};
-type SyncResult = {id: string; status: 'synced' | 'already_synced' | 'rejected'; serverId?: number; error?: {code: string; message: string}};
+export type SyncResult = {id: string; status: 'synced' | 'already_synced' | 'rejected'; serverId?: number; error?: {code: string; message: string}};
 
 function apiUrl(path: string): string {
   if (!API_BASE_URL) throw new Error('API_BASE_URL belum dikonfigurasi.');
