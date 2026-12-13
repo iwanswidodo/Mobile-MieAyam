@@ -397,7 +397,8 @@ export default function App() {
   const [connectionMessage,setConnectionMessage] = useState('');
   const [printers,setPrinters] = useState<PairedPrinter[]>([]);
   const [selectedPrinter,setSelectedPrinter] = useState('');
-  const [printerMessage,setPrinterMessage] = useState('');\n  const [receiptSettings,setReceiptSettings] = useState<ReceiptSettings>(DEFAULT_RECEIPT_SETTINGS);
+  const [printerMessage,setPrinterMessage] = useState('');
+  const [receiptSettings,setReceiptSettings] = useState<ReceiptSettings>(DEFAULT_RECEIPT_SETTINGS);
   const [printingId,setPrintingId] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
