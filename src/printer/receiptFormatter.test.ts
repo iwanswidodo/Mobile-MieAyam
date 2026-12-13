@@ -31,17 +31,17 @@ describe('Rongta receipt formatter', () => {
 
   it('uses plain text without ESC/POS alignment control codes', () => {
     const receipt = formatReceipt(transaction);
-    expect(receipt).not.toContain('\\x1b');
-    expect(receipt).not.toContain('\\x01');
+    expect(receipt).not.toContain('\x1b');
+    expect(receipt).not.toContain('\x01');
   });
 
   it('uses CRLF line breaks between receipt rows', () => {
-    expect(formatReceipt(transaction)).toContain('MIE AYAM PAK DE SURYA\\r\\n');
+    expect(formatReceipt(transaction)).toContain('MIE AYAM PAK DE SURYA\r\n');
   });
 
   it('keeps every printable line within the 32-character paper width', () => {
     const receipt = formatReceipt(transaction);
-    receipt.split('\\r\\n').forEach(line => {
+    receipt.split('\r\n').forEach(line => {
       expect(line.length).toBeLessThanOrEqual(32);
     });
   });
