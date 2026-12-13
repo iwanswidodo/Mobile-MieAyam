@@ -280,7 +280,6 @@ function SettingsScreen({connectionMessage,printers,selectedPrinter,onRefreshCat
   <Text style={styles.dateText}>Koneksi server dikelola melalui konfigurasi aplikasi.</Text>
   <View style={styles.paymentCard}>
    <Text style={styles.inputLabel}>Status backend</Text>
-   <Text style={styles.productName}>{API_BASE_URL}</Text>
    <Text style={styles.offlineNote}>{connectionMessage}</Text>
    <TouchableOpacity style={styles.secondaryButton} onPress={onRefreshCatalog}><Text style={styles.secondaryButtonText}>Periksa koneksi produk</Text></TouchableOpacity>
   </View>
