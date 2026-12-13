@@ -17,6 +17,7 @@ import type {CartItem, Product, Transaction} from './types/pos';
 import {getTransactions, saveTransaction} from './storage/transactionStorage';
 import {calculateChange, formatRupiah} from './utils/money';
 import {getPairedPrinters, printReceipt, type PairedPrinter} from './printer/rongtaPrinter';
+import {formatReceipt} from './printer/receiptFormatter';
 
 type Tab = 'home' | 'cashier' | 'history' | 'settings';
 type ApiProduct = {id:number;name:string;category:string;variant?:string;price:number;imageUrl?:string;active:boolean};
@@ -231,7 +232,7 @@ function PaymentScreen({total, onBack, onComplete, saving}: {total: number; onBa
   );
 }
 
-function HistoryScreen({transactions}: {transactions: Transaction[]}) {
+function HistoryScreen({transactions,onPrint,printingId}: {transactions: Transaction[];onPrint:(transaction:Transaction)=>void;printingId:string}) {
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.greeting}>Riwayat Transaksi</Text>
@@ -257,6 +258,9 @@ function HistoryScreen({transactions}: {transactions: Transaction[]}) {
             <Text style={styles.totalValue}>{formatRupiah(transaction.total)}</Text>
           </View>
           <Text style={styles.historyMeta}>Tunai {formatRupiah(transaction.amountReceived)} · Kembalian {formatRupiah(transaction.change)}</Text>
+          <TouchableOpacity style={styles.secondaryButton} disabled={!!printingId} onPress={()=>onPrint(transaction)}>
+            <Text style={styles.secondaryButtonText}>{printingId===transaction.id?'Mengirim ke printer...':'Cetak ulang struk'}</Text>
+          </TouchableOpacity>
         </View>
       ))}
     </ScrollView>
@@ -313,6 +317,7 @@ export default function App() {
   const [printers,setPrinters] = useState<PairedPrinter[]>([]);
   const [selectedPrinter,setSelectedPrinter] = useState('');
   const [printerMessage,setPrinterMessage] = useState('');
+  const [printingId,setPrintingId] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -348,6 +353,7 @@ export default function App() {
   const refreshPrinters=async()=>{try{const paired=await getPairedPrinters();setPrinters(paired);setPrinterMessage(paired.length?paired.length+' perangkat paired ditemukan.':'Belum ada perangkat paired.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Gagal membaca perangkat Bluetooth.');}};
   const choosePrinter=async(address:string)=>{setSelectedPrinter(address);await AsyncStorage.setItem('@pak-de-surya/printer-address/v1',address);setPrinterMessage('Printer tersimpan.');};
   const testPrinter=async()=>{try{await printReceipt(selectedPrinter,'\n\u001b\u0061\u0001PAK DE SURYA\nTEST PRINT RPP02N\nBLUETOOTH SPP OK\n\n');setPrinterMessage('Test print berhasil dikirim.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Test print gagal.');}};
+  const printTransaction=async(transaction:Transaction)=>{if(!selectedPrinter){Alert.alert('Printer belum dipilih','Pilih printer Rongta terlebih dahulu di menu Setting.');return;}setPrintingId(transaction.id);try{await printReceipt(selectedPrinter,formatReceipt(transaction));Alert.alert('Struk terkirim','Perintah cetak sudah dikirim ke printer.');}catch(e){Alert.alert('Cetak gagal',e instanceof Error?e.message:'Tidak dapat mencetak struk.');}finally{setPrintingId('');}};
   const saveApiUrl=async(url:string)=>{
     const normalized=url.trim().replace(/\/$/,'');
     await AsyncStorage.setItem(API_URL_KEY,normalized);
@@ -398,8 +404,16 @@ export default function App() {
       setCart([]);
       setPaymentOpen(false);
       setActiveTab('history');
-      Alert.alert('Transaksi tersimpan', 'Pembayaran berhasil dan transaksi sudah disimpan di perangkat.');
-    } catch {
+      if (selectedPrinter) {
+        try {
+          await printReceipt(selectedPrinter, formatReceipt(transaction));
+          Alert.alert('Transaksi tersimpan', 'Pembayaran berhasil dan struk sudah dikirim ke printer.');
+        } catch (printError) {
+          Alert.alert('Transaksi tersimpan, cetak gagal', printError instanceof Error ? printError.message : 'Transaksi aman tersimpan. Cetak ulang dari Riwayat atau periksa printer.');
+        }
+      } else {
+        Alert.alert('Transaksi tersimpan', 'Pembayaran berhasil. Pilih printer di menu Setting untuk mencetak struk.');
+      }    } catch {
       Alert.alert('Gagal menyimpan', 'Transaksi belum tersimpan. Jangan tutup aplikasi dan coba lagi.');
     } finally {
       paymentInProgress.current = false;
@@ -430,7 +444,7 @@ export default function App() {
           ) : activeTab === 'cashier' ? (
             <CashierScreen catalog={catalog} apiBaseUrl={apiBaseUrl} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
           ) : activeTab === 'history' ? (
-            <HistoryScreen transactions={transactions} />
+            <HistoryScreen transactions={transactions} onPrint={printTransaction} printingId={printingId} />
           ) : <SettingsScreen apiBaseUrl={apiBaseUrl} onSave={saveApiUrl} connectionMessage={connectionMessage} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
         </View>
         {!paymentOpen ? (
@@ -527,6 +541,8 @@ const styles = StyleSheet.create({
   totalValue: {fontSize: 17, fontWeight: '900', color: colors.brown},
   primaryButton: {backgroundColor: colors.brown, borderRadius: 13, paddingVertical: 15, alignItems: 'center', marginTop: 17},
   primaryButtonText: {fontSize: 13, fontWeight: '800', color: '#FFFFFF'},
+  secondaryButton: {borderWidth: 1, borderColor: colors.accent, borderRadius: 11, paddingVertical: 11, alignItems: 'center', marginTop: 13},
+  secondaryButtonText: {fontSize: 12, fontWeight: '800', color: colors.accent},
   disabledButton: {opacity: 0.38},
   paymentScreen: {flex: 1, padding: 20},
   backText: {fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 18},
