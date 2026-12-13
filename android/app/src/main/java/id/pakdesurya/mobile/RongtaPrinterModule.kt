@@ -54,7 +54,6 @@ class RongtaPrinterModule(context: ReactApplicationContext) : ReactContextBaseJa
                 ) throw SecurityException("Izin BLUETOOTH_CONNECT belum diberikan")
 
                 val device = adapter.getRemoteDevice(address)
-                adapter.cancelDiscovery()
                 var connected = false
                 var lastError: Exception? = null
                 for (attempt in 1..2) {
