@@ -165,7 +165,7 @@ function CashierScreen({
                 </TouchableOpacity>
               ))}
             </View>
-          )))
+          ))
         )}
       </View>
       {addedMessage ? <View style={{backgroundColor:'#E5EEE7',padding:11,borderRadius:11,marginTop:12}}><Text style={{fontSize:12,fontWeight:'700',color:colors.green}}>✓ {addedMessage}</Text></View> : null}
