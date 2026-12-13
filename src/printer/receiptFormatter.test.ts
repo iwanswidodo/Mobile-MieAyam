@@ -31,11 +31,11 @@ describe('Rongta receipt formatter', () => {
 
   it('contains ESC/POS center and left alignment commands', () => {
     const receipt = formatReceipt(transaction);
-    expect(receipt).toContain('\\x1b\\x61\\x01');
-    expect(receipt).toContain('\\x1b\\x61\\x00');
+    expect(receipt).toContain('\x1b\x61\x01');
+    expect(receipt).toContain('\x1b\x61\x00');
   });
 
   it('uses line breaks between receipt rows', () => {
-    expect(formatReceipt(transaction)).toContain('MIE AYAM PAK DE SURYA\\n');
+    expect(formatReceipt(transaction)).toContain('MIE AYAM PAK DE SURYA\n');
   });
 });
