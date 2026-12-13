@@ -49,6 +49,12 @@ function fit(value: string, width = WIDTH): string {
   return clean.length > width ? clean.slice(0, width) : clean;
 }
 
+function center(value: string, width = WIDTH): string {
+  const clean = fit(value, width);
+  const left = Math.floor((width - clean.length) / 2);
+  return ' '.repeat(left) + clean;
+}
+
 function rupiah(amount: number): string {
   const safeAmount = Number.isFinite(amount) ? Math.round(amount) : 0;
   return 'Rp ' + safeAmount.toLocaleString('en-US');
@@ -70,8 +76,8 @@ export function formatReceipt(
   });
 
   const lines: string[] = [
-    fit(settings.storeName.toUpperCase()),
-    ...(settings.tagline.trim() ? [fit(settings.tagline)] : []),
+    center(settings.storeName.toUpperCase()),
+    ...(settings.tagline.trim() ? [center(settings.tagline)] : []),
     ...(settings.address.trim() ? [fit(settings.address)] : []),
     ...(settings.phone.trim() ? [fit('WA: ' + settings.phone)] : []),
     ...(settings.headerNote.trim() ? [fit(settings.headerNote)] : []),
