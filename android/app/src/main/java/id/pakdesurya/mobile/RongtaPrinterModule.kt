@@ -83,7 +83,7 @@ class RongtaPrinterModule(context: ReactApplicationContext) : ReactContextBaseJa
         val sourceBytes = Base64.decode(encoded, Base64.DEFAULT)
         val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size)
             ?: throw IllegalArgumentException("Logo tidak dapat dibaca.")
-        val targetWidth = 384
+        val targetWidth = 240
         val targetHeight = maxOf(1, (source.height * targetWidth.toFloat() / source.width).toInt())
         val bitmap = Bitmap.createScaledBitmap(source, targetWidth, targetHeight, true)
         if (bitmap !== source) source.recycle()
