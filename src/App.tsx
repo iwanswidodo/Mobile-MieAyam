@@ -17,10 +17,10 @@ import type {CartItem, Product, Transaction} from './types/pos';
 import {getTransactions, saveTransaction} from './storage/transactionStorage';
 import {calculateChange, formatRupiah} from './utils/money';
 import {getPairedPrinters, printReceipt, type PairedPrinter} from './printer/rongtaPrinter';
-import {formatReceipt} from './printer/receiptFormatter';
+import {formatReceipt, DEFAULT_RECEIPT_SETTINGS, type ReceiptSettings} from './printer/receiptFormatter';
 import {API_BASE_URL} from './config/api';
 
-type Tab = 'home' | 'cashier' | 'history' | 'settings';
+type Tab = 'home' | 'cashier' | 'history' | 'settings';\nconst RECEIPT_SETTINGS_KEY = '@pak-de-surya/receipt-settings/v1';
 type ApiProduct = {id:number;name:string;category:string;variant?:string;price:number;imageUrl?:string;active:boolean};
 
 const colors = {
@@ -274,19 +274,21 @@ function HistoryScreen({transactions,onPrint,printingId}: {transactions: Transac
   );
 }
 
-function ReceiptPreviewScreen({transaction,onBack,onPrint,printing}:{transaction:Transaction;onBack:()=>void;onPrint:()=>void;printing:boolean}) {
+function ReceiptPreviewScreen({transaction,onBack,onPrint,printing,receiptSettings}:{transaction:Transaction;onBack:()=>void;onPrint:()=>void;printing:boolean;receiptSettings:ReceiptSettings}) {
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <TouchableOpacity onPress={onBack}><Text style={styles.backText}>‹ Kembali</Text></TouchableOpacity>
       <Text style={styles.greeting}>Preview Struk</Text>
       <Text style={styles.dateText}>Periksa detail pesanan sebelum dicetak.</Text>
       <View style={styles.receiptPreview}>
-        <Text style={styles.receiptBrand}>MIE AYAM</Text>
-        <Text style={styles.receiptBrand}>PAK DE SURYA</Text>
-        <Text style={styles.receiptMeta}>LEZAT • HALAL • BERKAH</Text>
+        <Text style={styles.receiptBrand}>{receiptSettings.storeName}</Text>
+        {receiptSettings.tagline ? <Text style={styles.receiptMeta}>{receiptSettings.tagline}</Text> : null}
+        {receiptSettings.address ? <Text style={styles.receiptMeta}>{receiptSettings.address}</Text> : null}
+        {receiptSettings.phone ? <Text style={styles.receiptMeta}>WA: {receiptSettings.phone}</Text> : null}
+        {receiptSettings.headerNote ? <Text style={styles.receiptMeta}>{receiptSettings.headerNote}</Text> : null}
         <View style={styles.receiptDivider}/>
-        <Text style={styles.receiptMeta}>No. {transaction.id.slice(-8).toUpperCase()}</Text>
-        <Text style={styles.receiptMeta}>{new Date(transaction.createdAt).toLocaleString('id-ID')}</Text>
+        {receiptSettings.showReceiptNumber ? <Text style={styles.receiptMeta}>No. {transaction.id.slice(-8).toUpperCase()}</Text> : null}
+        {receiptSettings.showDate ? <Text style={styles.receiptMeta}>{new Date(transaction.createdAt).toLocaleString('id-ID')}</Text> : null}
         <View style={styles.receiptDivider}/>
         {transaction.items.map(item=>(
           <View key={item.productId} style={styles.receiptItem}>
@@ -299,10 +301,11 @@ function ReceiptPreviewScreen({transaction,onBack,onPrint,printing}:{transaction
         ))}
         <View style={styles.receiptDivider}/>
         <View style={styles.receiptTotal}><Text style={styles.receiptTotalLabel}>TOTAL</Text><Text style={styles.receiptTotalValue}>{formatRupiah(transaction.total)}</Text></View>
-        <View style={styles.receiptSummary}><Text style={styles.receiptMeta}>Tunai</Text><Text style={styles.receiptMeta}>{formatRupiah(transaction.amountReceived)}</Text></View>
-        <View style={styles.receiptSummary}><Text style={styles.receiptMeta}>Kembalian</Text><Text style={styles.receiptMeta}>{formatRupiah(transaction.change)}</Text></View>
+        {receiptSettings.showSubtotal ? <View style={styles.receiptSummary}><Text style={styles.receiptMeta}>Subtotal</Text><Text style={styles.receiptMeta}>{formatRupiah(transaction.subtotal)}</Text></View> : null}
+        {receiptSettings.showPaymentDetails ? <View style={styles.receiptSummary}><Text style={styles.receiptMeta}>Tunai</Text><Text style={styles.receiptMeta}>{formatRupiah(transaction.amountReceived)}</Text></View> : null}
+        {receiptSettings.showPaymentDetails ? <View style={styles.receiptSummary}><Text style={styles.receiptMeta}>Kembalian</Text><Text style={styles.receiptMeta}>{formatRupiah(transaction.change)}</Text></View> : null}
         <View style={styles.receiptDivider}/>
-        <Text style={styles.receiptThanks}>Terima kasih atas pesanan Anda!</Text>
+        {receiptSettings.footerMessage ? <Text style={styles.receiptThanks}>{receiptSettings.footerMessage}</Text> : null}
       </View>
       <TouchableOpacity style={[styles.primaryButton,printing&&styles.disabledButton]} disabled={printing} onPress={onPrint}>
         <Text style={styles.primaryButtonText}>{printing?'Mengirim ke printer...':'Cetak Struk'}</Text>
@@ -312,10 +315,44 @@ function ReceiptPreviewScreen({transaction,onBack,onPrint,printing}:{transaction
   );
 }
 
-function SettingsScreen({connectionMessage,printers,selectedPrinter,onRefreshCatalog,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage}:{connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshCatalog:()=>void;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string}) {
+
+function ReceiptSettingsEditor({settings,onChange,onSave}:{settings:ReceiptSettings;onChange:(value:ReceiptSettings)=>void;onSave:()=>void}) {
+  const update = (key:keyof ReceiptSettings,value:string|boolean) => onChange({...settings,[key]:value});
+  const field = (label:string,key:'storeName'|'tagline'|'address'|'phone'|'headerNote'|'footerMessage',placeholder:string) => (
+    <View style={{marginTop:12}}>
+      <Text style={styles.inputLabel}>{label}</Text>
+      <TextInput value={settings[key]} onChangeText={value=>update(key,value)} placeholder={placeholder} placeholderTextColor="#A99B90" style={styles.moneyInput}/>
+    </View>
+  );
+  const toggle = (label:string,key:'showReceiptNumber'|'showDate'|'showSubtotal'|'showPaymentDetails') => (
+    <TouchableOpacity onPress={()=>update(key,!settings[key])} style={styles.receiptToggle}>
+      <Text style={styles.productName}>{label}</Text>
+      <Text style={{fontWeight:'900',color:settings[key]?colors.green:colors.muted}}>{settings[key]?'AKTIF':'NONAKTIF'}</Text>
+    </TouchableOpacity>
+  );
+  return <View style={styles.paymentCard}>
+    <Text style={styles.sectionTitle}>Custom struk</Text>
+    <Text style={styles.offlineNote}>Ubah informasi yang tampil pada struk thermal 58 mm.</Text>
+    {field('Nama toko','storeName','MIE AYAM PAK DE SURYA')}
+    {field('Slogan','tagline','Lezat - Halal - Berkah')}
+    {field('Alamat','address','Alamat toko (opsional)')}
+    {field('Nomor WhatsApp','phone','08xxxxxxxxxx')}
+    {field('Catatan header','headerNote','Pesan di bagian atas (opsional)')}
+    {field('Pesan footer','footerMessage','Terima kasih atas pesanan Anda!')}
+    <Text style={[styles.inputLabel,{marginTop:18}]}>Informasi yang ditampilkan</Text>
+    {toggle('Nomor struk','showReceiptNumber')}
+    {toggle('Tanggal dan waktu','showDate')}
+    {toggle('Subtotal','showSubtotal')}
+    {toggle('Uang diterima dan kembalian','showPaymentDetails')}
+    <TouchableOpacity style={styles.primaryButton} onPress={onSave}><Text style={styles.primaryButtonText}>Simpan pengaturan struk</Text></TouchableOpacity>
+  </View>;
+}
+
+function SettingsScreen({receiptSettings,onReceiptSettingsChange,onSaveReceiptSettings,connectionMessage,printers,selectedPrinter,onRefreshCatalog,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage}:{receiptSettings:ReceiptSettings;onReceiptSettingsChange:(value:ReceiptSettings)=>void;onSaveReceiptSettings:()=>void;connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshCatalog:()=>void;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string}) {
  return <ScrollView contentContainerStyle={styles.content}>
   <Text style={styles.greeting}>Pengaturan</Text>
-  <Text style={styles.dateText}>Koneksi server dikelola melalui konfigurasi aplikasi.</Text>
+  <Text style={styles.dateText}>Atur tampilan struk dan koneksi perangkat.</Text>
+  <ReceiptSettingsEditor settings={receiptSettings} onChange={onReceiptSettingsChange} onSave={onSaveReceiptSettings}/>
   <View style={styles.paymentCard}>
    <Text style={styles.inputLabel}>Status backend</Text>
    <Text style={styles.offlineNote}>{connectionMessage}</Text>
@@ -357,7 +394,7 @@ export default function App() {
   const [connectionMessage,setConnectionMessage] = useState('');
   const [printers,setPrinters] = useState<PairedPrinter[]>([]);
   const [selectedPrinter,setSelectedPrinter] = useState('');
-  const [printerMessage,setPrinterMessage] = useState('');
+  const [printerMessage,setPrinterMessage] = useState('');\n  const [receiptSettings,setReceiptSettings] = useState<ReceiptSettings>(DEFAULT_RECEIPT_SETTINGS);
   const [printingId,setPrintingId] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -368,6 +405,11 @@ export default function App() {
 
   useEffect(() => {
     AsyncStorage.getItem('@pak-de-surya/printer-address/v1').then(value => {if(value)setSelectedPrinter(value);}).catch(() => {});
+    AsyncStorage.getItem(RECEIPT_SETTINGS_KEY).then(value => {
+      if (value) {
+        try { setReceiptSettings({...DEFAULT_RECEIPT_SETTINGS,...JSON.parse(value)}); } catch {}
+      }
+    }).catch(() => {});
     getTransactions().then(setTransactions).catch(() => {
       Alert.alert('Penyimpanan', 'Riwayat transaksi lokal belum dapat dibaca.');
     });
@@ -393,7 +435,7 @@ export default function App() {
   const refreshPrinters=async()=>{try{const paired=await getPairedPrinters();setPrinters(paired);setPrinterMessage(paired.length?paired.length+' perangkat paired ditemukan.':'Belum ada perangkat paired.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Gagal membaca perangkat Bluetooth.');}};
   const choosePrinter=async(address:string)=>{setSelectedPrinter(address);await AsyncStorage.setItem('@pak-de-surya/printer-address/v1',address);setPrinterMessage('Printer tersimpan.');};
   const testPrinter=async()=>{try{await printReceipt(selectedPrinter,'\n\u001b\u0061\u0001PAK DE SURYA\nTEST PRINT RPP02N\nBLUETOOTH SPP OK\n\n');setPrinterMessage('Test print berhasil dikirim.');}catch(e){setPrinterMessage(e instanceof Error?e.message:'Test print gagal.');}};
-  const printTransaction=async(transaction:Transaction)=>{if(!selectedPrinter){Alert.alert('Printer belum dipilih','Pilih printer Rongta terlebih dahulu di menu Setting.');return;}setPrintingId(transaction.id);try{await printReceipt(selectedPrinter,formatReceipt(transaction));Alert.alert('Struk terkirim','Perintah cetak sudah dikirim ke printer.');}catch(e){Alert.alert('Cetak gagal',e instanceof Error?e.message:'Tidak dapat mencetak struk.');}finally{setPrintingId('');}};
+  const saveReceiptSettings=async()=>{try{await AsyncStorage.setItem(RECEIPT_SETTINGS_KEY,JSON.stringify(receiptSettings));Alert.alert('Pengaturan tersimpan','Custom struk akan digunakan untuk transaksi berikutnya dan cetak ulang.');}catch{Alert.alert('Gagal menyimpan','Pengaturan struk belum berhasil disimpan.');}};\n  const printTransaction=async(transaction:Transaction)=>{if(!selectedPrinter){Alert.alert('Printer belum dipilih','Pilih printer Rongta terlebih dahulu di menu Setting.');return;}setPrintingId(transaction.id);try{await printReceipt(selectedPrinter,formatReceipt(transaction,receiptSettings));Alert.alert('Struk terkirim','Perintah cetak sudah dikirim ke printer.');}catch(e){Alert.alert('Cetak gagal',e instanceof Error?e.message:'Tidak dapat mencetak struk.');}finally{setPrintingId('');}};
   const cartTotal = useMemo(
     () => cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
     [cart],
@@ -465,7 +507,7 @@ export default function App() {
         </View>
         <View style={styles.screen}>
           {previewTransaction ? (
-            <ReceiptPreviewScreen transaction={previewTransaction} onBack={() => setPreviewTransaction(null)} onPrint={() => { const transaction=previewTransaction; setPreviewTransaction(null); void printTransaction(transaction); }} printing={printingId===previewTransaction.id} />
+            <ReceiptPreviewScreen transaction={previewTransaction} receiptSettings={receiptSettings} onBack={() => setPreviewTransaction(null)} onPrint={() => { const transaction=previewTransaction; setPreviewTransaction(null); void printTransaction(transaction); }} printing={printingId===previewTransaction.id} />
           ) : paymentOpen ? (
             <PaymentScreen total={cartTotal} onBack={() => setPaymentOpen(false)} onComplete={completePayment} saving={savingPayment} />
           ) : activeTab === 'home' ? (
@@ -474,7 +516,7 @@ export default function App() {
             <CashierScreen catalog={catalog} addedMessage={addedMessage} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
           ) : activeTab === 'history' ? (
             <HistoryScreen transactions={transactions} onPrint={transaction=>setPreviewTransaction(transaction)} printingId={printingId} />
-          ) : <SettingsScreen connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
+          ) : <SettingsScreen receiptSettings={receiptSettings} onReceiptSettingsChange={setReceiptSettings} onSaveReceiptSettings={saveReceiptSettings} connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} />}
         </View>
         {!paymentOpen && !previewTransaction ? (
           <View style={styles.bottomNav}>
@@ -584,7 +626,7 @@ const styles = StyleSheet.create({
   receiptTotalLabel: {fontSize:14,fontWeight:'900',color:'#222222'},
   receiptTotalValue: {fontSize:16,fontWeight:'900',color:'#222222'},
   receiptSummary: {flexDirection:'row',justifyContent:'space-between',marginTop:7},
-  receiptThanks: {fontSize:11,fontWeight:'700',color:'#333333',textAlign:'center'},
+  receiptThanks: {fontSize:11,fontWeight:'700',color:'#333333',textAlign:'center'},\n  receiptToggle: {flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingVertical:12,borderBottomWidth:1,borderBottomColor:colors.line},
   paymentScreen: {flex: 1, padding: 20},
   backText: {fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 18},
   paymentCard: {backgroundColor: colors.surface, borderRadius: 18, padding: 19, marginTop: 22, borderWidth: 1, borderColor: colors.line},
