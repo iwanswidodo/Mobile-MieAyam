@@ -15,6 +15,10 @@ class RongtaPrinterModule(context: ReactApplicationContext) : ReactContextBaseJa
 
     override fun getName() = "RongtaPrinter"
 
+    override fun getConstants(): MutableMap<String, Any> = hashMapOf(
+        "API_BASE_URL" to BuildConfig.API_BASE_URL
+    )
+
     @ReactMethod
     fun getPairedDevices(promise: Promise) {
         try {
@@ -40,35 +44,51 @@ class RongtaPrinterModule(context: ReactApplicationContext) : ReactContextBaseJa
     fun printText(address: String, text: String, promise: Promise) {
         executor.execute {
             var socket: BluetoothSocket? = null
+            var failure: Exception? = null
             try {
                 val adapter = BluetoothAdapter.getDefaultAdapter()
                     ?: throw IllegalStateException("Bluetooth tidak tersedia")
                 if (!adapter.isEnabled) throw IllegalStateException("Bluetooth tidak aktif")
-                val device = adapter.getRemoteDevice(address)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    !reactApplicationContext.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT).equals(android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    reactApplicationContext.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED
                 ) throw SecurityException("Izin BLUETOOTH_CONNECT belum diberikan")
 
-                try {
-                    socket = device.createRfcommSocketToServiceRecord(spp)
-                    socket.connect()
-                } catch (first: Exception) {
-                    try { socket?.close() } catch (_: Exception) {}
-                    socket = device.createInsecureRfcommSocketToServiceRecord(spp)
-                    socket.connect()
+                val device = adapter.getRemoteDevice(address)
+                adapter.cancelDiscovery()
+                var connected = false
+                var lastError: Exception? = null
+                for (attempt in 1..2) {
+                    try {
+                        socket = if (attempt == 1) device.createRfcommSocketToServiceRecord(spp)
+                                 else device.createInsecureRfcommSocketToServiceRecord(spp)
+                        socket?.connect()
+                        connected = true
+                        break
+                    } catch (connectError: Exception) {
+                        lastError = connectError
+                        try { socket?.close() } catch (_: Exception) {}
+                        socket = null
+                        if (attempt == 1) Thread.sleep(250)
+                    }
                 }
+                if (!connected) throw lastError ?: IOException("Tidak dapat terhubung ke printer")
 
-                val output = socket.outputStream
-                output.write(byteArrayOf(0x1B, 0x40))
-                output.write(text.toByteArray(Charset.forName("IBM850")))
-                output.write(byteArrayOf(0x1B, 0x64, 0x03))
+                val output = socket!!.outputStream
+                val payload = byteArrayOf(0x1B, 0x40) + text.toByteArray(Charset.forName("IBM850")) + byteArrayOf(0x1B, 0x64, 0x03)
+                output.write(payload)
                 output.flush()
-                promise.resolve(true)
+                // Give the printer time to consume the final bytes before disconnecting.
+                Thread.sleep(350)
             } catch (error: Exception) {
-                promise.reject("PRINTER_PRINT_FAILED", error.message ?: "Gagal mencetak struk", error)
+                failure = error
             } finally {
+                try { socket?.outputStream?.flush() } catch (_: Exception) {}
                 try { socket?.close() } catch (_: IOException) {}
+                // Avoid racing the printer's Bluetooth disconnect/reconnect cycle on repeated prints.
+                try { Thread.sleep(300) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
             }
+            if (failure == null) promise.resolve(true)
+            else promise.reject("PRINTER_PRINT_FAILED", failure?.message ?: "Gagal mencetak struk", failure)
         }
     }
 
