@@ -49,5 +49,7 @@ The React Native Android app now includes a native Bluetooth Classic SPP bridge 
 2. Install a build containing the native module (a Metro refresh alone is not enough).
 3. Open POS > Setting > Printer Bluetooth.
 4. Tap **Cari perangkat paired**, select the printer, then tap **Test print 58 mm**.
+5. Once selected, successful cash checkout sends the receipt automatically.
+6. Use **Cetak ulang struk** in transaction history to print it again.
 
 The native bridge uses the standard SPP UUID and ESC/POS initialization/feed commands. It requests Android 12+ Bluetooth Connect permission at runtime. Physical-device printing still needs validation against the actual RPP02N unit and paper width; do not treat CI/build success as proof of printer compatibility.
