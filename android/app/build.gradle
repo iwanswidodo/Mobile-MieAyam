@@ -10,7 +10,12 @@ android {
     namespace 'id.pakdesurya.mobile'
     compileSdk rootProject.ext.compileSdkVersion
 
+    buildFeatures { buildConfig true }
+
+    def apiBaseUrl = project.findProperty('API_BASE_URL') ?: System.getenv('API_BASE_URL') ?: 'https://be-mieayam-production.up.railway.app'
+
     defaultConfig {
+        buildConfigField 'String', 'API_BASE_URL', '\"' + apiBaseUrl + '\"'
         applicationId 'id.pakdesurya.mobile'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
