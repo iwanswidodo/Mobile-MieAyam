@@ -1,5 +1,31 @@
 import type {Transaction} from '../types/pos';
 
+export type ReceiptSettings = {
+  storeName: string;
+  tagline: string;
+  address: string;
+  phone: string;
+  headerNote: string;
+  footerMessage: string;
+  showReceiptNumber: boolean;
+  showDate: boolean;
+  showSubtotal: boolean;
+  showPaymentDetails: boolean;
+};
+
+export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
+  storeName: 'MIE AYAM PAK DE SURYA',
+  tagline: 'LEZAT - HALAL - BERKAH',
+  address: '',
+  phone: '',
+  headerNote: '',
+  footerMessage: 'Terima kasih atas pesanan Anda!',
+  showReceiptNumber: true,
+  showDate: true,
+  showSubtotal: true,
+  showPaymentDetails: true,
+};
+
 // Rongta RPP02N 58mm: conservative 32-character line width.
 const WIDTH = 32;
 
@@ -8,15 +34,14 @@ function rule(char = '-'): string {
 }
 
 function printerSafe(value: string): string {
-  // Keep output in the printer's basic single-byte character set.
   return value
-    .replace(/\u00a0/g, ' ')
+    .replace(/\\u00a0/g, ' ')
     .replace(/[–—−]/g, '-')
     .replace(/[•·]/g, '*')
     .replace(/[’‘]/g, "'")
     .replace(/[“”]/g, '"')
-    .replace(/[^\x20-\x7E]/g, '?')
-    .replace(/[\r\n\t]/g, ' ')
+    .replace(/[^\\x20-\\x7E]/g, '?')
+    .replace(/[\\r\\n\\t]/g, ' ')
     .trim();
 }
 
@@ -36,19 +61,25 @@ function twoColumns(left: string, right: string): string {
   return a.padEnd(Math.max(1, WIDTH - b.length)) + b;
 }
 
-export function formatReceipt(transaction: Transaction): string {
+export function formatReceipt(
+  transaction: Transaction,
+  settings: ReceiptSettings = DEFAULT_RECEIPT_SETTINGS,
+): string {
   const date = new Date(transaction.createdAt).toLocaleString('id-ID', {
     dateStyle: 'short',
     timeStyle: 'short',
   });
 
   const lines: string[] = [
-    'MIE AYAM PAK DE SURYA',
-    'LEZAT - HALAL - BERKAH',
+    fit(settings.storeName.toUpperCase()),
+    ...(settings.tagline.trim() ? [fit(settings.tagline)] : []),
+    ...(settings.address.trim() ? [fit(settings.address)] : []),
+    ...(settings.phone.trim() ? [fit('WA: ' + settings.phone)] : []),
+    ...(settings.headerNote.trim() ? [fit(settings.headerNote)] : []),
     rule('='),
     'STRUK PEMBAYARAN',
-    fit('No: ' + transaction.id.slice(-12).toUpperCase()),
-    fit(date),
+    ...(settings.showReceiptNumber ? [fit('No: ' + transaction.id.slice(-12).toUpperCase())] : []),
+    ...(settings.showDate ? [fit(date)] : []),
     rule(),
   ];
 
@@ -61,15 +92,19 @@ export function formatReceipt(transaction: Transaction): string {
   });
 
   lines.push(rule());
-  lines.push(twoColumns('SUBTOTAL', rupiah(transaction.subtotal)));
+  if (settings.showSubtotal) {
+    lines.push(twoColumns('SUBTOTAL', rupiah(transaction.subtotal)));
+  }
   lines.push(twoColumns('TOTAL', rupiah(transaction.total)));
-  lines.push(twoColumns('TUNAI', rupiah(transaction.amountReceived)));
-  lines.push(twoColumns('KEMBALIAN', rupiah(transaction.change)));
+  if (settings.showPaymentDetails) {
+    lines.push(twoColumns('TUNAI', rupiah(transaction.amountReceived)));
+    lines.push(twoColumns('KEMBALIAN', rupiah(transaction.change)));
+  }
   lines.push(rule('='));
-  lines.push('Terima kasih atas pesanan Anda!');
-  lines.push('Semoga hari Anda menyenangkan.');
+  if (settings.footerMessage.trim()) {
+    lines.push(fit(settings.footerMessage));
+  }
   lines.push('', '', '');
 
-  // CRLF is more consistently handled by ESC/POS-compatible thermal printers.
-  return lines.map(printerSafe).join('\r\n');
+  return lines.map(printerSafe).join('\\r\\n');
 }
