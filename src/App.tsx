@@ -20,7 +20,8 @@ import {getPairedPrinters, printReceipt, type PairedPrinter} from './printer/ron
 import {formatReceipt, DEFAULT_RECEIPT_SETTINGS, type ReceiptSettings} from './printer/receiptFormatter';
 import {API_BASE_URL} from './config/api';
 
-type Tab = 'home' | 'cashier' | 'history' | 'settings';\nconst RECEIPT_SETTINGS_KEY = '@pak-de-surya/receipt-settings/v1';
+type Tab = 'home' | 'cashier' | 'history' | 'settings';
+const RECEIPT_SETTINGS_KEY = '@pak-de-surya/receipt-settings/v1';
 type ApiProduct = {id:number;name:string;category:string;variant?:string;price:number;imageUrl?:string;active:boolean};
 
 const colors = {
@@ -626,7 +627,8 @@ const styles = StyleSheet.create({
   receiptTotalLabel: {fontSize:14,fontWeight:'900',color:'#222222'},
   receiptTotalValue: {fontSize:16,fontWeight:'900',color:'#222222'},
   receiptSummary: {flexDirection:'row',justifyContent:'space-between',marginTop:7},
-  receiptThanks: {fontSize:11,fontWeight:'700',color:'#333333',textAlign:'center'},\n  receiptToggle: {flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingVertical:12,borderBottomWidth:1,borderBottomColor:colors.line},
+  receiptThanks: {fontSize:11,fontWeight:'700',color:'#333333',textAlign:'center'},
+  receiptToggle: {flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingVertical:12,borderBottomWidth:1,borderBottomColor:colors.line},
   paymentScreen: {flex: 1, padding: 20},
   backText: {fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 18},
   paymentCard: {backgroundColor: colors.surface, borderRadius: 18, padding: 19, marginTop: 22, borderWidth: 1, borderColor: colors.line},
