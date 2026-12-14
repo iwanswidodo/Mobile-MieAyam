@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo from '@react-native-community/netinfo';
 import {
   Alert,
   Image,
@@ -109,7 +110,7 @@ function HomeScreen({navigate, transactions}: {navigate: (tab: Tab) => void; tra
       </View>
       <View style={styles.noticeCard}>
         <Text style={styles.noticeTitle}>Mode offline-first</Text>
-        <Text style={styles.noticeText}>Transaksi disimpan di perangkat terlebih dahulu. Sinkronisasi ke backend akan ditambahkan pada fase integrasi.</Text>
+        <Text style={styles.noticeText}>Transaksi disimpan di perangkat terlebih dahulu, lalu dikirim ke server saat koneksi tersedia.</Text>
       </View>
     </ScrollView>
   );
@@ -244,10 +245,17 @@ function PaymentScreen({total, onBack, onComplete, saving}: {total: number; onBa
 }
 
 function HistoryScreen({transactions,onPrint,printingId}: {transactions: Transaction[];onPrint:(transaction:Transaction)=>void;printingId:string}) {
+  const pendingCount=transactions.filter(item=>item.syncStatus==='pending').length;
+  const syncedCount=transactions.filter(item=>item.syncStatus==='synced').length;
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.greeting}>Riwayat Transaksi</Text>
       <Text style={styles.dateText}>Data transaksi yang tersimpan di perangkat</Text>
+      <View style={styles.paymentCard}>
+        <Text style={styles.sectionTitle}>Ringkasan sinkronisasi</Text>
+        <View style={styles.syncSummaryRow}><Text style={styles.dateText}>Menunggu sinkronisasi</Text><Text style={styles.syncSummaryValue}>{pendingCount} transaksi</Text></View>
+        <View style={styles.syncSummaryRow}><Text style={styles.dateText}>Tersinkron</Text><Text style={styles.syncSummaryValue}>{syncedCount} transaksi</Text></View>
+      </View>
       {transactions.length === 0 ? (
         <View style={styles.emptyHistory}>
           <Text style={styles.emptyIcon}>▤</Text>
@@ -258,7 +266,7 @@ function HistoryScreen({transactions,onPrint,printingId}: {transactions: Transac
         <View key={transaction.id} style={styles.historyCard}>
           <View style={styles.historyTop}>
             <Text style={styles.historyId}>#{transaction.id.slice(-8).toUpperCase()}</Text>
-            <Text style={styles.pendingPill}>{transaction.syncStatus === 'synced' ? 'Tersinkron' : 'Belum disinkronkan'}</Text>
+            <Text style={styles.pendingPill}>{transaction.syncStatus === 'synced' ? 'Tersinkron' : 'Menunggu sinkronisasi'}</Text>
           </View>
           <Text style={styles.historyDate}>{new Date(transaction.createdAt).toLocaleString('id-ID')}</Text>
           {transaction.items.map(item => (
@@ -353,16 +361,24 @@ function ReceiptSettingsEditor({settings,onChange,onSave}:{settings:ReceiptSetti
   </View>;
 }
 
-function SettingsScreen({receiptSettings,onReceiptSettingsChange,onSaveReceiptSettings,connectionMessage,printers,selectedPrinter,onRefreshCatalog,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage,onSync,syncMessage,onLogout}:{receiptSettings:ReceiptSettings;onReceiptSettingsChange:(value:ReceiptSettings)=>void;onSaveReceiptSettings:()=>void;connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshCatalog:()=>void;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string;onSync:()=>void;syncMessage:string;onLogout:()=>void}) {
+function SettingsScreen({receiptSettings,onReceiptSettingsChange,onSaveReceiptSettings,connectionMessage,printers,selectedPrinter,onRefreshCatalog,onRefreshPrinters,onSelectPrinter,onTestPrint,printerMessage,onSync,syncMessage,syncing,onLogout,isLocalSession,isOnline,pendingCount,syncedCount}:{receiptSettings:ReceiptSettings;onReceiptSettingsChange:(value:ReceiptSettings)=>void;onSaveReceiptSettings:()=>void;connectionMessage:string;printers:PairedPrinter[];selectedPrinter:string;onRefreshCatalog:()=>void;onRefreshPrinters:()=>Promise<void>;onSelectPrinter:(address:string)=>void;onTestPrint:()=>Promise<void>;printerMessage:string;onSync:()=>void;syncMessage:string;syncing:boolean;onLogout:()=>void;isLocalSession:boolean;isOnline:boolean|null;pendingCount:number;syncedCount:number}) {
  return <ScrollView contentContainerStyle={styles.content}>
   <Text style={styles.greeting}>Pengaturan</Text>
   <Text style={styles.dateText}>Atur tampilan struk dan koneksi perangkat.</Text>
   <ReceiptSettingsEditor settings={receiptSettings} onChange={onReceiptSettingsChange} onSave={onSaveReceiptSettings}/>
   <View style={styles.paymentCard}>
-   <Text style={styles.inputLabel}>Status backend</Text>
+   <Text style={styles.inputLabel}>Status koneksi internet</Text>
+   <Text style={styles.offlineNote}>{isOnline===true?'Internet tersedia.':isOnline===false?'Tidak ada koneksi internet.':'Memeriksa koneksi internet...'}</Text>
+   <Text style={styles.inputLabel}>Status koneksi server</Text>
    <Text style={styles.offlineNote}>{connectionMessage}</Text>
    <TouchableOpacity style={styles.secondaryButton} onPress={onRefreshCatalog}><Text style={styles.secondaryButtonText}>Periksa koneksi produk</Text></TouchableOpacity>
-   <TouchableOpacity style={styles.primaryButton} onPress={onSync}><Text style={styles.primaryButtonText}>Sinkronkan transaksi tertunda</Text></TouchableOpacity>
+   <View style={{marginTop:16,padding:13,borderRadius:12,backgroundColor:'#F7F1E8'}}>
+    <Text style={styles.sectionTitle}>Status sinkronisasi transaksi</Text>
+    <View style={styles.syncSummaryRow}><Text style={styles.dateText}>Menunggu sinkronisasi</Text><Text style={styles.syncSummaryValue}>{pendingCount}</Text></View>
+    <View style={styles.syncSummaryRow}><Text style={styles.dateText}>Tersinkron</Text><Text style={styles.syncSummaryValue}>{syncedCount}</Text></View>
+   </View>
+   {isLocalSession ? <Text style={styles.offlineNote}>Mode lokal sementara aktif. Login ini hanya untuk transaksi lokal dan tidak dapat mengirim data ke server. Keluar lalu login dengan akun kasir backend untuk mengaktifkan sinkronisasi.</Text> : null}
+   <TouchableOpacity style={[styles.primaryButton,(syncing||isLocalSession)&&styles.disabledButton]} disabled={syncing||isLocalSession} onPress={onSync}><Text style={styles.primaryButtonText}>{syncing?'Sedang menyinkronkan...':'Sinkronkan transaksi tertunda'}</Text></TouchableOpacity>
    <Text style={styles.offlineNote}>{syncMessage}</Text>
    <TouchableOpacity style={styles.secondaryButton} onPress={onLogout}><Text style={styles.secondaryButtonText}>Keluar dari akun kasir</Text></TouchableOpacity>
   </View>
@@ -422,6 +438,9 @@ export default function App() {
   const [loginLoading,setLoginLoading] = useState(false);
   const [loginError,setLoginError] = useState('');
   const [syncMessage,setSyncMessage] = useState('Belum ada sinkronisasi.');
+  const [isOnline,setIsOnline]=useState<boolean|null>(null);
+  const [syncing,setSyncing]=useState(false);
+  const syncInProgress=useRef(false);
   const [catalog,setCatalog] = useState<Product[]>(initialCatalog);
   const [addedMessage,setAddedMessage] = useState('');
   const [loadingCatalog,setLoadingCatalog] = useState(false);
@@ -437,6 +456,11 @@ export default function App() {
   const [previewTransaction, setPreviewTransaction] = useState<Transaction | null>(null);
   const [savingPayment, setSavingPayment] = useState(false);
   const paymentInProgress = useRef(false);
+
+  useEffect(() => {
+    const unsubscribe=NetInfo.addEventListener(state=>setIsOnline(state.isConnected===true && state.isInternetReachable!==false));
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     AsyncStorage.getItem('@pak-de-surya/printer-address/v1').then(value => {if(value)setSelectedPrinter(value);}).catch(() => {});
@@ -469,22 +493,35 @@ export default function App() {
   };
   const handleLogout = async () => {await logoutCashier();setCashierToken('');setCashierUsername('');setSyncMessage('Anda telah keluar. Transaksi lokal tetap aman.');};
   const syncPending = useCallback(async () => {
+    if(syncInProgress.current)return;
     if(!cashierToken){setSyncMessage('Login kasir diperlukan untuk sinkronisasi.');return;}
-    if(cashierToken==='LOCAL_OFFLINE_SESSION'){setSyncMessage('Mode lokal sementara: transaksi tersimpan di perangkat dan belum dikirim ke server.');return;}
+    if(cashierToken==='LOCAL_OFFLINE_SESSION'){const message='Mode lokal sementara aktif. Login ini tidak terhubung ke akun kasir server, sehingga transaksi belum dapat dikirim.';setSyncMessage(message);Alert.alert('Sinkronisasi belum tersedia',message+' Keluar dan login menggunakan akun kasir backend.');return;}
+    if(isOnline!==true){const message='Tidak ada koneksi internet. Transaksi tetap aman di perangkat.';setSyncMessage(message);Alert.alert('Tidak ada internet',message+' Aktifkan Wi-Fi atau data seluler, lalu coba lagi.');return;}
     const local=await getTransactions();
     const pending=local.filter(tx=>tx.syncStatus==='pending');
-    if(!pending.length){setSyncMessage('Semua transaksi sudah tersinkron.');return;}
+    if(!pending.length){const message='Tidak ada transaksi yang menunggu sinkronisasi.';setSyncMessage(message);Alert.alert('Semua sudah tersinkron',message);return;}
+    syncInProgress.current=true;setSyncing(true);setSyncMessage('Menyinkronkan '+pending.length+' transaksi...');
     try {
       const results:SyncResult[]=await syncTransactions(cashierToken,pending);
       const syncedIds=new Set(results.filter(item=>item.status==='synced'||item.status==='already_synced').map(item=>item.id));
       const updated=local.map(tx=>syncedIds.has(tx.id)?{...tx,syncStatus:'synced' as const}:tx);
       await replaceTransactions(updated);setTransactions(updated);
       const rejected=results.filter(item=>item.status==='rejected').length;
-      setSyncMessage((syncedIds.size)+' transaksi berhasil disinkronkan.'+(rejected?' '+rejected+' ditolak; periksa data transaksi.':''));
-    } catch(e) {setSyncMessage(e instanceof Error?e.message:'Sinkronisasi gagal. Transaksi tetap tersimpan di perangkat.');}
-  },[cashierToken]);
+      const notConfirmed=pending.length-syncedIds.size;
+      const message=syncedIds.size+' transaksi berhasil disinkronkan.'+(notConfirmed?' '+notConfirmed+' transaksi belum berhasil dikonfirmasi server dan tetap menunggu.':'');
+      setSyncMessage(message);
+      Alert.alert(notConfirmed?'Sinkronisasi selesai dengan catatan':'Sinkronisasi berhasil',message);
+    } catch(e) {
+      const message=e instanceof Error?e.message:'Sinkronisasi gagal. Transaksi tetap tersimpan di perangkat.';
+      setSyncMessage(message);
+      Alert.alert('Sinkronisasi gagal',message+' Data transaksi tetap tersimpan di perangkat.');
+    } finally {syncInProgress.current=false;setSyncing(false);}
+  },[cashierToken,isOnline]);
 
-  useEffect(()=>{if(cashierToken){void syncPending();}},[cashierToken,syncPending]);
+  useEffect(()=>{if(cashierToken && isOnline===true){void syncPending();}},[cashierToken,isOnline,syncPending]);
+
+  const pendingTransactionCount=transactions.filter(tx=>tx.syncStatus==='pending').length;
+  const syncedTransactionCount=transactions.filter(tx=>tx.syncStatus==='synced').length;
 
   const refreshCatalog = useCallback(async () => {
     setLoadingCatalog(true);
@@ -578,7 +615,7 @@ export default function App() {
               <Text style={styles.brandTagline}>LEZAT • HALAL • BERKAH</Text>
             </View>
           </View>
-          <View style={styles.headerBadge}><Text style={styles.headerBadgeText}>POS</Text></View>
+          <View style={{alignItems:'flex-end',gap:4}}><View style={[styles.connectionPill,{backgroundColor:isOnline===true?'#E5EEE7':isOnline===false?'#F8E5E2':'#EFE8DF'}]}><View style={[styles.connectionDot,{backgroundColor:isOnline===true?colors.green:isOnline===false?colors.red:colors.muted}]}/><Text style={[styles.connectionText,{color:isOnline===true?colors.green:isOnline===false?colors.red:colors.muted}]}>{isOnline===true?'ONLINE':isOnline===false?'OFFLINE':'MEMERIKSA'}</Text></View><View style={styles.headerBadge}><Text style={styles.headerBadgeText}>POS</Text></View></View>
         </View>
         <View style={styles.screen}>
           {previewTransaction ? (
@@ -591,7 +628,7 @@ export default function App() {
             <CashierScreen catalog={catalog} addedMessage={addedMessage} onRefreshCatalog={refreshCatalog} loadingCatalog={loadingCatalog} cart={cart} onAdd={addProduct} onIncrease={id => changeQuantity(id, 1)} onDecrease={id => changeQuantity(id, -1)} onRemove={id => setCart(current => current.filter(item => item.productId !== id))} onCheckout={() => setPaymentOpen(true)} />
           ) : activeTab === 'history' ? (
             <HistoryScreen transactions={transactions} onPrint={transaction=>setPreviewTransaction(transaction)} printingId={printingId} />
-          ) : <SettingsScreen receiptSettings={receiptSettings} onReceiptSettingsChange={setReceiptSettings} onSaveReceiptSettings={saveReceiptSettings} connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} onSync={()=>void syncPending()} syncMessage={syncMessage} onLogout={()=>void handleLogout()} />}
+          ) : <SettingsScreen receiptSettings={receiptSettings} onReceiptSettingsChange={setReceiptSettings} onSaveReceiptSettings={saveReceiptSettings} connectionMessage={connectionMessage} onRefreshCatalog={refreshCatalog} printers={printers} selectedPrinter={selectedPrinter} onRefreshPrinters={refreshPrinters} onSelectPrinter={choosePrinter} onTestPrint={testPrinter} printerMessage={printerMessage} onSync={()=>void syncPending()} syncMessage={syncMessage} syncing={syncing} onLogout={()=>void handleLogout()} isLocalSession={cashierToken==='LOCAL_OFFLINE_SESSION'} isOnline={isOnline} pendingCount={pendingTransactionCount} syncedCount={syncedTransactionCount} />}
         </View>
         {!paymentOpen && !previewTransaction ? (
           <View style={styles.bottomNav}>
@@ -622,6 +659,9 @@ const styles = StyleSheet.create({
   brandTitle: {fontSize: 9, fontWeight: '800', letterSpacing: 1.8, color: colors.brownSoft},
   brandName: {fontSize: 16, fontWeight: '900', letterSpacing: 0.1, color: '#6A2417'},
   brandTagline: {fontSize: 8, fontWeight: '700', letterSpacing: 0.45, color: colors.brownSoft, marginTop: 2},
+  connectionPill: {flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:8,paddingVertical:4,borderRadius:12},
+  connectionDot: {width:7,height:7,borderRadius:4},
+  connectionText: {fontSize:9,fontWeight:'900',letterSpacing:0.4},
   headerBadge: {width: 38, height: 38, borderRadius: 13, backgroundColor: colors.brown, alignItems: 'center', justifyContent: 'center'},
   headerBadgeText: {fontSize: 12, fontWeight: '800', color: '#FFFFFF'},
   screen: {flex: 1},
@@ -716,6 +756,8 @@ const styles = StyleSheet.create({
   offlineNote: {fontSize: 11, lineHeight: 17, color: colors.muted, marginTop: 18},
   emptyHistory: {alignItems: 'center', backgroundColor: colors.surface, borderRadius: 17, padding: 28, marginTop: 22},
   historyCard: {backgroundColor: colors.surface, borderRadius: 16, padding: 15, marginTop: 13, borderWidth: 1, borderColor: colors.line},
+  syncSummaryRow: {flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:9},
+  syncSummaryValue: {fontSize:12,fontWeight:'900',color:colors.brown},
   historyTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   historyId: {fontSize: 12, fontWeight: '900', color: colors.brown},
   pendingPill: {fontSize: 9, color: colors.brownSoft, backgroundColor: colors.accentLight, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 9},
